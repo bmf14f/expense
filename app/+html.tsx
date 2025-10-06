@@ -1,31 +1,5 @@
 import { ScrollViewStyleReset } from 'expo-router/html';
-
-// This file is web-only and used to configure the root HTML for every
-// web page during static rendering.
-// The contents of this function only run in Node.js environments and
-// do not have access to the DOM or browser APIs.
-export default function Root({ children }: { children: React.ReactNode }) {
-  return (
-    <html lang="en">
-      <head>
-        <meta charSet="utf-8" />
-        <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
-        <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
-
-        {/* 
-          Disable body scrolling on web. This makes ScrollView components work closer to how they do on native. 
-          However, body scrolling is often nice to have for mobile web. If you want to enable it, remove this line.
-        */}
-        <ScrollViewStyleReset />
-
-        {/* Using raw CSS styles as an escape-hatch to ensure the background color never flickers in dark-mode. */}
-        <style dangerouslySetInnerHTML={{ __html: responsiveBackground }} />
-        {/* Add any additional <head> elements that you want globally available on web... */}
-      </head>
-      <body>{children}</body>
-    </html>
-  );
-}
+import { type PropsWithChildren } from 'react';
 
 const responsiveBackground = `
 body {
@@ -36,8 +10,6 @@ body {
     background-color: #000;
   }
 }`;
-import { ScrollViewStyleReset } from 'expo-router/html';
-import { type PropsWithChildren } from 'react';
 
 /**
  * This file is web-only and used to configure the root HTML for every web page during static rendering.
@@ -50,18 +22,12 @@ export default function Root({ children }: PropsWithChildren) {
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
-        
-        {/* Environment variables for web */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              window.ENV = {
-                SUPABASE_URL_EXPENSE: "${process.env.SUPABASE_URL_EXPENSE || ''}",
-                SUPABASE_ANON_KEY_EXPENSE: "${process.env.SUPABASE_ANON_KEY_EXPENSE || ''}"
-              };
-            `,
-          }}
-        />
+
+        {/* Disable body scrolling on web. This makes ScrollView components work closer to how they do on native. 
+          However, body scrolling is often nice to have for mobile web. If you want to enable it, remove this line. */}
+        <style dangerouslySetInnerHTML={{ __html: responsiveBackground }} />
+
+        {/* Add any additional <head> elements that you want globally available on web... */}
 
         <ScrollViewStyleReset />
       </head>
