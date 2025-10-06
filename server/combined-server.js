@@ -217,23 +217,47 @@ app.get('/api/plaid/link', (req, res) => {
           const linkHandler = Plaid.create({
             token: linkToken,
             onSuccess: (public_token, metadata) => {
-              window.ReactNativeWebView?.postMessage(JSON.stringify({
+              // Send message to parent window (works for both WebView and popup)
+              const message = {
                 type: 'SUCCESS',
                 publicToken: public_token,
                 metadata: metadata
-              }));
+              };
+              
+              if (window.ReactNativeWebView) {
+                // For React Native WebView
+                window.ReactNativeWebView.postMessage(JSON.stringify(message));
+              } else if (window.opener) {
+                // For popup window
+                window.opener.postMessage(message, '*');
+                window.close();
+              }
             },
             onError: (error) => {
-              window.ReactNativeWebView?.postMessage(JSON.stringify({
+              const message = {
                 type: 'ERROR',
                 error: error.error_message
-              }));
+              };
+              
+              if (window.ReactNativeWebView) {
+                window.ReactNativeWebView.postMessage(JSON.stringify(message));
+              } else if (window.opener) {
+                window.opener.postMessage(message, '*');
+                window.close();
+              }
             },
             onExit: (error) => {
-              window.ReactNativeWebView?.postMessage(JSON.stringify({
+              const message = {
                 type: 'EXIT',
                 error: error
-              }));
+              };
+              
+              if (window.ReactNativeWebView) {
+                window.ReactNativeWebView.postMessage(JSON.stringify(message));
+              } else if (window.opener) {
+                window.opener.postMessage(message, '*');
+                window.close();
+              }
             },
           });
 
