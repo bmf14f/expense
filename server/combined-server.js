@@ -199,6 +199,10 @@ app.get('/api/plaid/link', (req, res) => {
       <script>
         let linkToken = null;
 
+        // Check if we're in mobile direct navigation mode
+        const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+        const returnData = sessionStorage.getItem('plaidReturnData');
+        
         // Get link token
         fetch('/api/plaid/link_token', {
           method: 'POST',
@@ -217,46 +221,99 @@ app.get('/api/plaid/link', (req, res) => {
           const linkHandler = Plaid.create({
             token: linkToken,
             onSuccess: (public_token, metadata) => {
-              // Send message to parent window (works for both WebView and popup)
-              const message = {
-                type: 'SUCCESS',
-                publicToken: public_token,
-                metadata: metadata
-              };
-              
+              // Handle success based on context
               if (window.ReactNativeWebView) {
                 // For React Native WebView
+                const message = {
+                  type: 'SUCCESS',
+                  publicToken: public_token,
+                  metadata: metadata
+                };
                 window.ReactNativeWebView.postMessage(JSON.stringify(message));
               } else if (window.opener) {
                 // For popup window
+                const message = {
+                  type: 'SUCCESS',
+                  publicToken: public_token,
+                  metadata: metadata
+                };
                 window.opener.postMessage(message, '*');
                 window.close();
+              } else if (isMobile && returnData) {
+                // For mobile direct navigation, exchange token and redirect
+                fetch('/api/plaid/exchange_public_token', {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                  },
+                  body: JSON.stringify({
+                    publicToken: public_token,
+                    userId: '${userId}'
+                  }),
+                })
+                .then(response => response.json())
+                .then(result => {
+                  // Store success data and redirect back
+                  sessionStorage.setItem('plaidSuccess', JSON.stringify({
+                    success: true,
+                    accounts: result.accounts
+                  }));
+                  const parsedReturnData = JSON.parse(returnData);
+                  window.location.href = parsedReturnData.returnUrl;
+                })
+                .catch(error => {
+                  console.error('Exchange error:', error);
+                  sessionStorage.setItem('plaidSuccess', JSON.stringify({
+                    success: false,
+                    error: 'Failed to connect account'
+                  }));
+                  const parsedReturnData = JSON.parse(returnData);
+                  window.location.href = parsedReturnData.returnUrl;
+                });
               }
             },
             onError: (error) => {
-              const message = {
-                type: 'ERROR',
-                error: error.error_message
-              };
-              
+              console.error('Plaid error:', error);
               if (window.ReactNativeWebView) {
+                const message = {
+                  type: 'ERROR',
+                  error: error.error_message
+                };
                 window.ReactNativeWebView.postMessage(JSON.stringify(message));
               } else if (window.opener) {
+                const message = {
+                  type: 'ERROR',
+                  error: error.error_message
+                };
                 window.opener.postMessage(message, '*');
                 window.close();
+              } else if (isMobile && returnData) {
+                sessionStorage.setItem('plaidSuccess', JSON.stringify({
+                  success: false,
+                  error: error.error_message
+                }));
+                const parsedReturnData = JSON.parse(returnData);
+                window.location.href = parsedReturnData.returnUrl;
               }
             },
             onExit: (error) => {
-              const message = {
-                type: 'EXIT',
-                error: error
-              };
-              
               if (window.ReactNativeWebView) {
+                const message = {
+                  type: 'EXIT',
+                  error: error
+                };
                 window.ReactNativeWebView.postMessage(JSON.stringify(message));
               } else if (window.opener) {
+                const message = {
+                  type: 'EXIT',
+                  error: error
+                };
                 window.opener.postMessage(message, '*');
                 window.close();
+              } else if (isMobile && returnData) {
+                // User cancelled, just return
+                const parsedReturnData = JSON.parse(returnData);
+                window.location.href = parsedReturnData.returnUrl;
               }
             },
           });
@@ -267,10 +324,19 @@ app.get('/api/plaid/link', (req, res) => {
         })
         .catch(error => {
           console.error('Error:', error);
-          window.ReactNativeWebView?.postMessage(JSON.stringify({
-            type: 'ERROR',
-            error: 'Failed to initialize Plaid Link'
-          }));
+          if (window.ReactNativeWebView) {
+            window.ReactNativeWebView.postMessage(JSON.stringify({
+              type: 'ERROR',
+              error: 'Failed to initialize Plaid Link'
+            }));
+          } else if (isMobile && returnData) {
+            sessionStorage.setItem('plaidSuccess', JSON.stringify({
+              success: false,
+              error: 'Failed to initialize Plaid Link'
+            }));
+            const parsedReturnData = JSON.parse(returnData);
+            window.location.href = parsedReturnData.returnUrl;
+          }
         });
       </script>
     </body>

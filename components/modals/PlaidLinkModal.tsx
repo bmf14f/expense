@@ -57,40 +57,92 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
     }
   }, [visible, onSuccess, onClose, serverUrl]);
 
+  // Check for return from mobile Plaid navigation
+  useEffect(() => {
+    if (visible && typeof window !== 'undefined') {
+      const plaidResult = sessionStorage.getItem('plaidSuccess');
+      if (plaidResult) {
+        try {
+          const result = JSON.parse(plaidResult);
+          sessionStorage.removeItem('plaidSuccess');
+          sessionStorage.removeItem('plaidReturnData');
+          
+          if (result.success) {
+            // Simulate the success callback with the account data
+            onSuccess('mobile_success', result.accounts);
+            onClose();
+          } else {
+            setError(result.error);
+            Alert.alert('Connection Error', result.error);
+          }
+        } catch (e) {
+          console.error('Error parsing Plaid result:', e);
+        }
+      }
+    }
+  }, [visible, onSuccess, onClose]);
+
   const handleConnectAccount = async () => {
     if (Platform.OS === 'web') {
       setLoading(true);
       setError(null);
 
+      // For Safari iOS and other mobile browsers, navigate directly instead of popup
+      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
       const plaidLinkUrl = `${serverUrl}/api/plaid/link?userId=${userId}${accountType ? `&accountType=${accountType}` : ''}`;
       
-      // Open popup window for Plaid Link
-      const popup = window.open(
-        plaidLinkUrl,
-        'plaid-link',
-        'width=600,height=700,scrollbars=yes,resizable=yes,status=yes,location=yes,menubar=no,toolbar=no'
-      );
+      if (isMobile) {
+        // Store current page info for return navigation
+        sessionStorage.setItem('plaidReturnData', JSON.stringify({
+          returnUrl: window.location.href,
+          userId,
+          accountType
+        }));
+        
+        // Navigate directly to Plaid page
+        window.location.href = plaidLinkUrl;
+      } else {
+        // Desktop browsers can still use popup
+        const popup = window.open(
+          plaidLinkUrl,
+          'plaid-link',
+          'width=600,height=700,scrollbars=yes,resizable=yes,status=yes,location=yes,menubar=no,toolbar=no'
+        );
 
-      if (!popup) {
-        setError('Popup was blocked. Please allow popups for this site and try again.');
-        setLoading(false);
-        return;
-      }
-
-      // Check if popup is closed
-      const checkClosed = setInterval(() => {
-        if (popup.closed) {
-          clearInterval(checkClosed);
+        if (!popup) {
+          setError('Popup was blocked. Please allow popups for this site and try again.');
           setLoading(false);
+          return;
         }
-      }, 1000);
+
+        // Check if popup is closed
+        const checkClosed = setInterval(() => {
+          if (popup.closed) {
+            clearInterval(checkClosed);
+            setLoading(false);
+          }
+        }, 1000);
+      }
     } else {
-      // For mobile platforms, show instruction to use web version
-      Alert.alert(
-        'Web Platform Required',
-        'Plaid account connection is currently only available on the web version of this app. Please access this feature through a web browser.',
-        [{ text: 'OK', onPress: onClose }]
-      );
+      // This should now work for React Native web on mobile
+      setLoading(true);
+      setError(null);
+
+      const plaidLinkUrl = `${serverUrl}/api/plaid/link?userId=${userId}${accountType ? `&accountType=${accountType}` : ''}`;
+      
+      // Store return data
+      if (typeof window !== 'undefined' && window.sessionStorage) {
+        sessionStorage.setItem('plaidReturnData', JSON.stringify({
+          returnUrl: window.location.href,
+          userId,
+          accountType
+        }));
+      }
+      
+      // Navigate directly
+      if (typeof window !== 'undefined') {
+        window.location.href = plaidLinkUrl;
+      }
     }
   };
 
