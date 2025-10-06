@@ -98,23 +98,23 @@ app.post('/api/plaid/link_token', async (req, res) => {
       switch (accountType) {
         case 'depository':
           accountFilters.depository = {
-            account_subtypes: ['checking', 'savings', 'hsa', 'cd', 'money market', 'paypal', 'prepaid']
+            account_subtypes: ['checking', 'savings', 'hsa', 'cd', 'money_market', 'paypal', 'prepaid']
           };
           break;
         case 'credit':
           accountFilters.credit = {
-            account_subtypes: ['credit card', 'paypal']
+            account_subtypes: ['credit_card', 'paypal']
           };
           break;
         case 'investment':
           products.push('investments');
           accountFilters.investment = {
-            account_subtypes: ['401k', '403B', '457b', '401a', 'ira', 'roth', 'taxable', 'education savings account']
+            account_subtypes: ['401k', '403B', '457b', '401a', 'ira', 'roth', 'taxable', 'education_savings_account']
           };
           break;
         case 'loan':
           accountFilters.loan = {
-            account_subtypes: ['auto', 'business', 'commercial', 'construction', 'consumer', 'home equity', 'loan', 'mortgage', 'overdraft', 'line of credit', 'student']
+            account_subtypes: ['auto', 'business', 'commercial', 'construction', 'consumer', 'home_equity', 'loan', 'mortgage', 'overdraft', 'line_of_credit', 'student']
           };
           break;
       }
