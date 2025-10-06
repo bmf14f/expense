@@ -3,51 +3,26 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-// Get environment variables from Constants.extra (which comes from app.config.js)
+// Get environment variables - try direct process.env first for web builds
 const getEnvVar = (key: string) => {
-  // For web platform, try process.env first since .env should be loaded
+  // For web platform, try process.env directly first
   if (Platform.OS === 'web' && typeof process !== 'undefined' && process.env) {
     const envKey = key === 'supabaseUrl' ? 'SUPABASE_URL_EXPENSE' : 'SUPABASE_ANON_KEY_EXPENSE';
-    if (process.env[envKey]) {
-      return process.env[envKey];
+    const envValue = process.env[envKey];
+    if (envValue) {
+      console.log(`Found ${envKey} in process.env:`, envValue ? '[SET]' : '[MISSING]');
+      return envValue;
     }
   }
-  
-  // Try multiple sources in order of preference
-  const sources = [
-    Constants.expoConfig?.extra,
-    Constants.easConfig?.extra,
-    Constants.manifest2?.extra,
-    Constants.manifest?.extra
-  ];
-  
-  for (const source of sources) {
-    if (source?.[key]) {
-      return source[key];
-    }
+
+  // Fallback to Constants.expoConfig.extra
+  const extraValue = Constants.expoConfig?.extra?.[key];
+  if (extraValue) {
+    console.log(`Found ${key} in Constants.expoConfig.extra:`, extraValue ? '[SET]' : '[MISSING]');
+    return extraValue;
   }
-  
-  // For web platform, try additional sources as fallback
-  if (Platform.OS === 'web') {
-    // Try accessing from global expo config
-    if (typeof window !== 'undefined' && (window as any).__EXPO_PUBLIC_CONFIG__?.[key]) {
-      return (window as any).__EXPO_PUBLIC_CONFIG__[key];
-    }
-    
-    // Try direct access to Constants with different patterns
-    const altSources = [
-      (Constants as any).expoConfig?.extra,
-      (Constants as any).manifest?.extra,
-      (Constants as any).extra
-    ];
-    
-    for (const source of altSources) {
-      if (source?.[key]) {
-        return source[key];
-      }
-    }
-  }
-  
+
+  console.log(`Environment variable ${key} not found in any source`);
   return '';
 };
 
@@ -59,11 +34,10 @@ console.log('Supabase config debug:', {
   platform: Platform.OS,
   supabaseUrl: supabaseUrl ? '[SET]' : '[MISSING]',
   supabaseAnonKey: supabaseAnonKey ? '[SET]' : '[MISSING]',
+  processEnv: typeof process !== 'undefined' ? 'available' : 'not available',
   constantsAvailable: {
     expoConfig: !!Constants.expoConfig,
     expoConfigExtra: !!Constants.expoConfig?.extra,
-    manifest2: !!Constants.manifest2,
-    manifest2Extra: !!Constants.manifest2?.extra
   }
 });
 
@@ -72,8 +46,8 @@ if (!supabaseUrl || !supabaseAnonKey) {
   const missingVars = [];
   if (!supabaseUrl) missingVars.push('SUPABASE_URL_EXPENSE');
   if (!supabaseAnonKey) missingVars.push('SUPABASE_ANON_KEY_EXPENSE');
-  
-  console.error('Missing Supabase environment variables. Please configure', missingVars.join(' and '), 'in your secrets.');
+
+  console.error('Missing Supabase environment variables. Please configure', missingVars.join(' and '), 'in your .env file.');
   console.error('Current values:', {
     supabaseUrl: supabaseUrl ? '[SET]' : '[MISSING]',
     supabaseAnonKey: supabaseAnonKey ? '[SET]' : '[MISSING]'
