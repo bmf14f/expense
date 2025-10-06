@@ -12,13 +12,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { AccountType } from './AccountTypeSelectionModal';
 import { useAuth } from '@/contexts/AuthContext';
-import {
-  create,
-  open,
-  LinkSuccess,
-  LinkExit,
-  LinkIOSPresentationStyle,
-} from 'react-native-plaid-link-sdk';
+import { usePlaidLink, PlaidLinkOnSuccess, PlaidLinkOnExit } from 'react-plaid-link';
 
 type PlaidLinkModalProps = {
   visible: boolean;
@@ -28,14 +22,17 @@ type PlaidLinkModalProps = {
 };
 
 const getBackendUrl = () => {
-  const replitDomain = process.env.EXPO_PUBLIC_REPLIT_DOMAINS || process.env.REPLIT_DOMAINS;
-  
-  if (replitDomain) {
-    return `https://${replitDomain.replace(/^https?:\/\//, '')}`.replace(':5000', ':3000');
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && window.location.hostname.includes('replit')) {
+      const currentUrl = window.location.origin;
+      return currentUrl.replace(':5000', ':3000');
+    }
+    return 'http://localhost:3000';
   }
   
-  if (Platform.OS === 'web') {
-    return 'http://localhost:3000';
+  const replitDomain = process.env.EXPO_PUBLIC_REPLIT_DEV_DOMAIN || process.env.REPLIT_DEV_DOMAIN;
+  if (replitDomain) {
+    return `https://${replitDomain}:3000`;
   }
   
   return 'http://10.0.2.2:3000';
@@ -51,6 +48,7 @@ export default function PlaidLinkModal({
 }: PlaidLinkModalProps) {
   const { theme } = useTheme();
   const { user } = useAuth();
+  const [linkToken, setLinkToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<'initializing' | 'ready' | 'connecting' | 'success' | 'error'>('initializing');
@@ -90,7 +88,30 @@ export default function PlaidLinkModal({
     }
   };
 
-  const initializePlaidLink = async () => {
+  const onPlaidSuccess: PlaidLinkOnSuccess = async (public_token, metadata) => {
+    setStatus('connecting');
+    await handlePlaidSuccess(public_token, metadata);
+  };
+
+  const onPlaidExit: PlaidLinkOnExit = (err, metadata) => {
+    console.log('Plaid Link exit:', err, metadata);
+    if (err != null) {
+      setError(`Connection failed: ${err.display_message || err.error_message}`);
+      setStatus('error');
+    } else {
+      handleClose();
+    }
+  };
+
+  const config = {
+    token: linkToken || '',
+    onSuccess: onPlaidSuccess,
+    onExit: onPlaidExit,
+  };
+
+  const { open, ready } = usePlaidLink(config);
+
+  const createLinkToken = async () => {
     if (!user || !accountType) return;
     
     setIsLoading(true);
@@ -116,29 +137,12 @@ export default function PlaidLinkModal({
       }
 
       const data = await response.json();
-      const linkToken = data.link_token;
-
-      create({
-        token: linkToken,
-        noLoadingState: false,
-      });
-
+      setLinkToken(data.link_token);
       setStatus('ready');
       setIsLoading(false);
       
-      open({
-        onSuccess: async (success: LinkSuccess) => {
-          setStatus('connecting');
-          await handlePlaidSuccess(success.publicToken, success.metadata);
-        },
-        onExit: (linkExit: LinkExit) => {
-          handlePlaidExit(linkExit.error, linkExit.metadata);
-        },
-        iOSPresentationStyle: LinkIOSPresentationStyle.MODAL,
-      });
-      
     } catch (error: any) {
-      console.error('Error initializing Plaid Link:', error);
+      console.error('Error creating link token:', error);
       setError(error.message || 'Failed to initialize Plaid Link. Please try again.');
       setStatus('error');
       setIsLoading(false);
@@ -208,23 +212,20 @@ export default function PlaidLinkModal({
     }
   };
 
-  const handlePlaidExit = (err: any, metadata: any) => {
-    console.log('Plaid Link exit:', err, metadata);
-    if (err != null) {
-      setError(`Connection failed: ${err.display_message || err.error_message}`);
-      setStatus('error');
-    } else {
-      handleClose();
-    }
-  };
-
   useEffect(() => {
-    if (visible && accountType) {
-      initializePlaidLink();
+    if (visible && accountType && !linkToken) {
+      createLinkToken();
     }
   }, [visible, accountType]);
 
+  useEffect(() => {
+    if (ready && linkToken && status === 'ready') {
+      open();
+    }
+  }, [ready, linkToken, status, open]);
+
   const handleClose = () => {
+    setLinkToken(null);
     setError(null);
     setStatus('initializing');
     setIsLoading(false);
@@ -233,7 +234,8 @@ export default function PlaidLinkModal({
 
   const handleRetry = () => {
     setError(null);
-    initializePlaidLink();
+    setLinkToken(null);
+    createLinkToken();
   };
 
   return (
@@ -278,7 +280,19 @@ export default function PlaidLinkModal({
               </>
             )}
 
-            {status === 'ready' && (
+            {status === 'ready' && !ready && (
+              <>
+                <ActivityIndicator size="large" color={theme.primary} />
+                <Text style={[styles.statusText, { color: theme.foreground }]}>
+                  Loading Plaid Link...
+                </Text>
+                <Text style={[styles.statusSubtext, { color: theme.secondary }]}>
+                  Preparing secure connection
+                </Text>
+              </>
+            )}
+
+            {status === 'ready' && ready && (
               <>
                 <View style={[styles.readyIcon, { backgroundColor: theme.primary }]}>
                   <FontAwesome name="link" size={30} color="#fff" />
