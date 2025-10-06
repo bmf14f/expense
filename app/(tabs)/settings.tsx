@@ -16,6 +16,7 @@ import FontAwesome from '@expo/vector-icons/FontAwesome';
 import AddCategoryModal from '@/components/modals/AddCategoryModal';
 import PlaidLinkModal from '@/components/modals/PlaidLinkModal';
 import AccountTypeModal from '@/components/modals/AccountTypeModal';
+import { getBankAccounts, BankAccount } from '@/lib/database';
 
 const serverUrl = 'https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev';
 
@@ -35,12 +36,31 @@ export default function SettingsPage() {
   const [isAccountTypeModalOpen, setIsAccountTypeModalOpen] = useState(false);
   const [isPlaidLinkModalOpen, setIsPlaidLinkModalOpen] = useState(false);
   const [selectedAccountType, setSelectedAccountType] = useState<string | null>(null);
+  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   useEffect(() => {
     if (profile) {
       setMonthlyIncome(profile.monthly_income.toString());
     }
   }, [profile]);
+
+  useEffect(() => {
+    if (user) {
+      loadBankAccounts();
+    }
+  }, [user]);
+
+  const loadBankAccounts = async () => {
+    if (!user) return;
+    
+    try {
+      const accounts = await getBankAccounts(user.id);
+      setBankAccounts(accounts);
+    } catch (error) {
+      console.error('Error loading bank accounts:', error);
+    }
+  };
 
   const handleUpdateIncome = async () => {
     if (!user || !profile) return;
@@ -83,36 +103,53 @@ export default function SettingsPage() {
     try {
       console.log('Handling Plaid success:', { publicToken: publicToken ? '[SET]' : '[MISSING]', metadata });
 
-      const response = await fetch(`${serverUrl}/api/plaid/exchange_public_token`, {
+      Alert.alert(
+        'Success', 
+        'Account connected successfully!',
+        [{ text: 'OK', onPress: () => {
+          // Close modals and reset state
+          setIsPlaidLinkModalOpen(false);
+          setSelectedAccountType(null);
+          // Reload bank accounts to show the new one
+          loadBankAccounts();
+        }}]
+      );
+    } catch (error) {
+      console.error('Error connecting account:', error);
+      Alert.alert('Error', 'Failed to connect account. Please try again.');
+    }
+  };
+
+  const handleSyncAccounts = async () => {
+    if (!user || bankAccounts.length === 0) {
+      Alert.alert('Info', 'No accounts to sync. Please connect an account first.');
+      return;
+    }
+
+    setIsSyncing(true);
+    try {
+      const response = await fetch(`${serverUrl}/api/sync_accounts`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          publicToken: publicToken,
-          userId: user?.id
-        })
+        body: JSON.stringify({ userId: user.id }),
       });
-
+      
       const data = await response.json();
-
-      if (response.ok) {        
-        Alert.alert(
-          'Success', 
-          `Successfully connected ${data.accounts?.length || 0} account(s)!`,
-          [{ text: 'OK', onPress: () => {
-            // Close modals and reset state
-            setIsPlaidLinkModalOpen(false);
-            setSelectedAccountType(null);
-            // Optionally refresh data here if you have bank accounts in your data context
-          }}]
-        );
+      
+      if (response.ok) {
+        Alert.alert('Success', data.message || 'Accounts synced successfully!');
+        // Reload accounts to show updated data
+        loadBankAccounts();
       } else {
-        Alert.alert('Error', data.error || 'Failed to connect account');
+        throw new Error(data.error || 'Failed to sync accounts');
       }
     } catch (error) {
-      console.error('Error connecting account:', error);
-      Alert.alert('Error', 'Failed to connect account. Please try again.');
+      console.error('Error syncing accounts:', error);
+      Alert.alert('Error', error.message || 'Failed to sync accounts. Please try again.');
+    } finally {
+      setIsSyncing(false);
     }
   };
 
@@ -243,10 +280,57 @@ export default function SettingsPage() {
       </View>
 
       <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
-        <Text style={[styles.cardTitle, { color: theme.foreground }]}>Connected Accounts</Text>
+        <View style={styles.cardHeader}>
+          <Text style={[styles.cardTitle, { color: theme.foreground }]}>Connected Accounts</Text>
+          {bankAccounts.length > 0 && (
+            <TouchableOpacity 
+              style={[styles.syncButton, { backgroundColor: theme.secondary }]}
+              onPress={handleSyncAccounts}
+              disabled={isSyncing}
+            >
+              <FontAwesome 
+                name={isSyncing ? "spinner" : "refresh"} 
+                size={16} 
+                color="#fff" 
+              />
+              <Text style={styles.syncButtonText}>
+                {isSyncing ? 'Syncing...' : 'Sync'}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
         <Text style={[styles.description, { color: theme.secondary }]}>
           Connect your bank accounts to automatically sync transactions
         </Text>
+
+        {bankAccounts.length > 0 ? (
+          <View style={styles.accountsList}>
+            {bankAccounts.map((account) => (
+              <View key={account.id} style={[styles.accountItem, { borderColor: theme.border }]}>
+                <View style={styles.accountInfo}>
+                  <Text style={[styles.accountName, { color: theme.foreground }]}>
+                    {account.institution_name}
+                  </Text>
+                  <Text style={[styles.accountDetails, { color: theme.secondary }]}>
+                    {account.account_name} •••• {account.mask}
+                  </Text>
+                  <Text style={[styles.accountBalance, { color: theme.foreground }]}>
+                    ${account.current_balance?.toFixed(2) || '0.00'}
+                  </Text>
+                </View>
+                <View style={[styles.accountStatus, { backgroundColor: account.is_active ? 'hsl(159, 78%, 42%)' : 'hsl(0, 70%, 50%)' }]}>
+                  <Text style={styles.accountStatusText}>
+                    {account.is_active ? 'Active' : 'Inactive'}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <Text style={[styles.emptyText, { color: theme.secondary }]}>
+            No accounts connected yet
+          </Text>
+        )}
 
         <TouchableOpacity 
           style={[styles.connectAccountButton, { backgroundColor: theme.primary }]}
@@ -491,6 +575,64 @@ const styles = StyleSheet.create({
   connectAccountText: {
     color: '#fff',
     fontSize: 14,
+    fontWeight: '600',
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 15,
+  },
+  syncButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 6,
+    gap: 6,
+  },
+  syncButtonText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  accountsList: {
+    marginBottom: 15,
+  },
+  accountItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 12,
+    borderWidth: 1,
+    borderRadius: 8,
+    marginBottom: 8,
+  },
+  accountInfo: {
+    flex: 1,
+  },
+  accountName: {
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  accountDetails: {
+    fontSize: 14,
+    marginBottom: 4,
+  },
+  accountBalance: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  accountStatus: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 4,
+  },
+  accountStatusText: {
+    color: '#fff',
+    fontSize: 12,
     fontWeight: '600',
   },
   emptyText: {

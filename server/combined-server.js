@@ -403,27 +403,73 @@ app.post('/api/plaid/exchange_public_token', async (req, res) => {
     const savedAccounts = [];
     for (const account of accounts) {
       try {
-        const { data: savedAccount, error } = await supabase
+        // Check if account already exists
+        const { data: existingAccount } = await supabase
           .from('bank_accounts')
-          .insert({
-            user_id: userId,
-            plaid_account_id: account.account_id,
-            plaid_access_token: accessToken,
-            institution_name: institutionName,
-            account_name: account.name,
-            account_type: account.type,
-            account_subtype: account.subtype,
-            mask: account.mask,
-            current_balance: account.balances.current,
-            is_active: true,
-          })
-          .select()
+          .select('id')
+          .eq('user_id', userId)
+          .eq('plaid_account_id', account.account_id)
           .single();
 
-        if (error) {
-          console.error('Error saving account to database:', error);
+        if (existingAccount) {
+          // Update existing account
+          const { data: savedAccount, error } = await supabase
+            .from('bank_accounts')
+            .update({
+              current_balance: account.balances.current,
+              last_synced_at: new Date().toISOString(),
+              is_active: true,
+            })
+            .eq('id', existingAccount.id)
+            .select()
+            .single();
+
+          if (!error) {
+            savedAccounts.push(savedAccount);
+          }
         } else {
-          savedAccounts.push(savedAccount);
+          // Insert new account
+          const { data: savedAccount, error } = await supabase
+            .from('bank_accounts')
+            .insert({
+              user_id: userId,
+              plaid_account_id: account.account_id,
+              plaid_access_token: accessToken,
+              institution_name: institutionName,
+              account_name: account.name,
+              account_type: account.type,
+              account_subtype: account.subtype,
+              mask: account.mask,
+              current_balance: account.balances.current,
+              last_synced_at: new Date().toISOString(),
+              is_active: true,
+            })
+            .select()
+            .single();
+
+          if (error) {
+            console.error('Error saving account to database:', error);
+            // Try with minimal data if RLS is the issue
+            const { data: minimalAccount, error: minimalError } = await supabase
+              .from('bank_accounts')
+              .insert({
+                user_id: userId,
+                plaid_account_id: account.account_id,
+                plaid_access_token: accessToken,
+                institution_name: institutionName || 'Unknown Bank',
+                account_name: account.name || 'Account',
+                current_balance: account.balances?.current || 0,
+                is_active: true,
+              })
+              .select()
+              .single();
+
+            if (!minimalError) {
+              savedAccounts.push(minimalAccount);
+            }
+          } else {
+            savedAccounts.push(savedAccount);
+          }
         }
       } catch (dbError) {
         console.error('Database error:', dbError);
@@ -457,6 +503,71 @@ app.post('/api/plaid/transactions', async (req, res) => {
   } catch (error) {
     console.error('Error fetching transactions:', error);
     res.status(500).json({ error: 'Failed to fetch transactions' });
+  }
+});
+
+// Sync all accounts for a user
+app.post('/api/sync_accounts', async (req, res) => {
+  try {
+    const { userId } = req.body;
+
+    // Get all active bank accounts for the user
+    const { data: bankAccounts, error: fetchError } = await supabase
+      .from('bank_accounts')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('is_active', true);
+
+    if (fetchError) {
+      throw fetchError;
+    }
+
+    if (!bankAccounts || bankAccounts.length === 0) {
+      return res.json({ message: 'No accounts to sync' });
+    }
+
+    let syncedCount = 0;
+    
+    for (const account of bankAccounts) {
+      try {
+        // Get updated account information from Plaid
+        const accountsRequest = {
+          access_token: account.plaid_access_token,
+        };
+
+        const accountsResponse = await plaidClient.accountsGet(accountsRequest);
+        const plaidAccount = accountsResponse.data.accounts.find(
+          acc => acc.account_id === account.plaid_account_id
+        );
+
+        if (plaidAccount) {
+          // Update account balance and sync timestamp
+          const { error: updateError } = await supabase
+            .from('bank_accounts')
+            .update({
+              current_balance: plaidAccount.balances.current,
+              last_synced_at: new Date().toISOString(),
+            })
+            .eq('id', account.id);
+
+          if (!updateError) {
+            syncedCount++;
+          }
+        }
+      } catch (accountError) {
+        console.error(`Error syncing account ${account.id}:`, accountError);
+        // Continue with other accounts even if one fails
+      }
+    }
+
+    res.json({ 
+      message: `Successfully synced ${syncedCount} of ${bankAccounts.length} accounts`,
+      syncedCount,
+      totalAccounts: bankAccounts.length
+    });
+  } catch (error) {
+    console.error('Error syncing accounts:', error);
+    res.status(500).json({ error: 'Failed to sync accounts' });
   }
 });
 

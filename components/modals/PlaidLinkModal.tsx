@@ -90,10 +90,38 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
     }
   };
 
-  const handleLinkSuccess = (success: LinkSuccess) => {
+  const handleLinkSuccess = async (success: LinkSuccess) => {
     console.log('Plaid Link Success:', success);
-    onSuccess(success.publicToken, success.metadata);
-    onClose();
+    setLoading(true);
+    
+    try {
+      // Exchange token and save to database immediately
+      const response = await fetch(`${serverUrl}/api/plaid/exchange_public_token`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          publicToken: success.publicToken,
+          userId: userId
+        })
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        console.log('Account successfully saved:', data);
+        onSuccess(success.publicToken, success.metadata);
+      } else {
+        throw new Error(data.error || 'Failed to save account');
+      }
+    } catch (error) {
+      console.error('Error saving account:', error);
+      setError(error.message || 'Failed to save account');
+    } finally {
+      setLoading(false);
+      onClose();
+    }
   };
 
   const handleLinkExit = (exit: any) => {
