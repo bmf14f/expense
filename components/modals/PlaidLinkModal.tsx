@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -7,12 +6,19 @@ import {
   Modal,
   TouchableOpacity,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { AccountType } from './AccountTypeSelectionModal';
 import { useAuth } from '@/contexts/AuthContext';
-import { usePlaidLink } from 'react-plaid-link';
+import {
+  create,
+  open,
+  LinkSuccess,
+  LinkExit,
+  LinkIOSPresentationStyle,
+} from 'react-native-plaid-link-sdk';
 
 type PlaidLinkModalProps = {
   visible: boolean;
@@ -20,6 +26,10 @@ type PlaidLinkModalProps = {
   onSuccess: (accountData: any) => void;
   accountType: AccountType | null;
 };
+
+const API_URL = Platform.OS === 'web' 
+  ? 'http://localhost:3000'
+  : 'http://10.0.2.2:3000';
 
 export default function PlaidLinkModal({ 
   visible, 
@@ -29,9 +39,9 @@ export default function PlaidLinkModal({
 }: PlaidLinkModalProps) {
   const { theme } = useTheme();
   const { user } = useAuth();
-  const [linkToken, setLinkToken] = useState<string | null>(null);
-  const [isCreatingToken, setIsCreatingToken] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<'initializing' | 'ready' | 'connecting' | 'success' | 'error'>('initializing');
 
   const getAccountTypeInfo = () => {
     switch (accountType) {
@@ -39,53 +49,53 @@ export default function PlaidLinkModal({
         return {
           title: 'Bank Account',
           description: 'Will retrieve balances and transactions',
-          products: ['auth', 'transactions'],
+          displayName: 'Bank Account',
         };
       case 'investment':
         return {
           title: 'Investment Account',
           description: 'Will retrieve account balances',
-          products: ['investments'],
+          displayName: 'Investment Account',
         };
       case 'loan':
         return {
           title: 'Loan Account',
           description: 'Will retrieve account balances',
-          products: ['liabilities'],
+          displayName: 'Loan Account',
         };
       case 'credit':
         return {
           title: 'Credit Card',
           description: 'Will retrieve transactions and balance',
-          products: ['transactions'],
+          displayName: 'Credit Card',
         };
       default:
         return {
           title: 'Account',
           description: 'Connect your account',
-          products: ['transactions'],
+          displayName: 'Account',
         };
     }
   };
 
-  const createLinkToken = async () => {
+  const initializePlaidLink = async () => {
     if (!user || !accountType) return;
     
-    setIsCreatingToken(true);
+    setIsLoading(true);
     setError(null);
+    setStatus('initializing');
 
     try {
       const accountTypeInfo = getAccountTypeInfo();
       
-      const response = await fetch('/api/plaid/create-link-token', {
+      const response = await fetch(`${API_URL}/api/create_link_token`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          user_id: user.id,
-          products: accountTypeInfo.products,
-          account_type: accountType,
+          userId: user.id,
+          accountType: accountTypeInfo.displayName,
         }),
       });
 
@@ -94,90 +104,143 @@ export default function PlaidLinkModal({
       }
 
       const data = await response.json();
-      setLinkToken(data.link_token);
+      const linkToken = data.link_token;
+
+      create({
+        token: linkToken,
+        onSuccess: async (success: LinkSuccess) => {
+          setStatus('connecting');
+          await handlePlaidSuccess(success.publicToken, success.metadata);
+        },
+        onExit: (linkExit: LinkExit) => {
+          handlePlaidExit(linkExit.error, linkExit.metadata);
+        },
+        iOSPresentationStyle: LinkIOSPresentationStyle.MODAL,
+      });
+
+      setStatus('ready');
+      setIsLoading(false);
       
-    } catch (error) {
-      console.error('Error creating link token:', error);
-      setError('Failed to initialize Plaid Link. Please try again.');
-    } finally {
-      setIsCreatingToken(false);
+      open();
+      
+    } catch (error: any) {
+      console.error('Error initializing Plaid Link:', error);
+      setError(error.message || 'Failed to initialize Plaid Link. Please try again.');
+      setStatus('error');
+      setIsLoading(false);
     }
   };
 
-  const onPlaidSuccess = async (public_token: string, metadata: any) => {
+  const handlePlaidSuccess = async (publicToken: string, metadata: any) => {
     try {
-      const response = await fetch('/api/plaid/exchange-public-token', {
+      const exchangeResponse = await fetch(`${API_URL}/api/exchange_public_token`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          public_token: public_token,
-          user_id: user?.id,
-          metadata: metadata,
+          publicToken: publicToken,
         }),
       });
 
-      if (!response.ok) {
-        throw new Error(`Failed to exchange token: ${response.statusText}`);
+      if (!exchangeResponse.ok) {
+        throw new Error('Failed to exchange token');
       }
 
-      const data = await response.json();
-      
-      onSuccess({
-        accountName: data.account_name,
-        accountType: accountType,
-        mask: data.mask,
-        currentBalance: data.current_balance,
-        availableBalance: data.available_balance,
-        plaid_account_id: data.plaid_account_id,
-        institution_name: data.institution_name,
-        access_token: data.access_token,
-      });
+      const { accessToken, itemId } = await exchangeResponse.json();
 
-    } catch (error) {
-      console.error('Error exchanging public token:', error);
+      let accountData: any = {
+        accountType: accountType,
+        institution: metadata.institution?.name || 'Unknown',
+        itemId: itemId,
+        accessToken: accessToken,
+      };
+
+      if (accountType === 'bank' || accountType === 'investment' || accountType === 'loan' || accountType === 'credit') {
+        const balanceResponse = await fetch(`${API_URL}/api/get_balances`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            accessToken: accessToken,
+          }),
+        });
+
+        if (balanceResponse.ok) {
+          const balanceData = await balanceResponse.json();
+          const account = balanceData.accounts[0];
+          
+          accountData = {
+            ...accountData,
+            accountName: account.name,
+            mask: account.mask,
+            currentBalance: account.balances.current,
+            availableBalance: account.balances.available,
+            accountId: account.account_id,
+          };
+        }
+      }
+
+      if (accountType === 'bank' || accountType === 'credit') {
+        const endDate = new Date().toISOString().split('T')[0];
+        const startDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+        
+        const transactionsResponse = await fetch(`${API_URL}/api/get_transactions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            accessToken: accessToken,
+            startDate: startDate,
+            endDate: endDate,
+          }),
+        });
+
+        if (transactionsResponse.ok) {
+          const transactionData = await transactionsResponse.json();
+          accountData.transactions = transactionData.transactions;
+        }
+      }
+
+      setStatus('success');
+      onSuccess(accountData);
+      handleClose();
+      
+    } catch (error: any) {
+      console.error('Error processing Plaid success:', error);
       setError('Failed to complete account connection. Please try again.');
+      setStatus('error');
     }
   };
 
-  const onPlaidExit = (err: any, metadata: any) => {
+  const handlePlaidExit = (err: any, metadata: any) => {
     console.log('Plaid Link exit:', err, metadata);
     if (err != null) {
       setError(`Connection failed: ${err.display_message || err.error_message}`);
+      setStatus('error');
+    } else {
+      handleClose();
     }
   };
 
-  const config = {
-    token: linkToken,
-    onSuccess: onPlaidSuccess,
-    onExit: onPlaidExit,
-  };
-
-  const { open, ready } = usePlaidLink(config);
-
   useEffect(() => {
-    if (visible && accountType && !linkToken) {
-      createLinkToken();
+    if (visible && accountType) {
+      initializePlaidLink();
     }
   }, [visible, accountType]);
 
-  useEffect(() => {
-    if (ready && linkToken) {
-      open();
-    }
-  }, [ready, linkToken, open]);
-
   const handleClose = () => {
-    setLinkToken(null);
     setError(null);
+    setStatus('initializing');
+    setIsLoading(false);
     onClose();
   };
 
   const handleRetry = () => {
     setError(null);
-    setLinkToken(null);
-    createLinkToken();
+    initializePlaidLink();
   };
 
   return (
@@ -210,7 +273,7 @@ export default function PlaidLinkModal({
           )}
 
           <View style={[styles.contentContainer, { paddingVertical: 60 }]}>
-            {isCreatingToken && (
+            {isLoading && status === 'initializing' && (
               <>
                 <ActivityIndicator size="large" color={theme.primary} />
                 <Text style={[styles.statusText, { color: theme.foreground }]}>
@@ -222,33 +285,47 @@ export default function PlaidLinkModal({
               </>
             )}
 
-            {linkToken && !ready && (
-              <>
-                <ActivityIndicator size="large" color={theme.primary} />
-                <Text style={[styles.statusText, { color: theme.foreground }]}>
-                  Loading Plaid Link...
-                </Text>
-                <Text style={[styles.statusSubtext, { color: theme.secondary }]}>
-                  Preparing secure connection interface
-                </Text>
-              </>
-            )}
-
-            {ready && linkToken && (
+            {status === 'ready' && (
               <>
                 <View style={[styles.readyIcon, { backgroundColor: theme.primary }]}>
                   <FontAwesome name="link" size={30} color="#fff" />
                 </View>
                 <Text style={[styles.statusText, { color: theme.foreground }]}>
-                  Ready to Connect
+                  Opening Plaid Link
                 </Text>
                 <Text style={[styles.statusSubtext, { color: theme.secondary }]}>
-                  Plaid Link will open automatically
+                  Please complete the connection in the Plaid window
                 </Text>
               </>
             )}
 
-            {error && (
+            {status === 'connecting' && (
+              <>
+                <ActivityIndicator size="large" color={theme.primary} />
+                <Text style={[styles.statusText, { color: theme.foreground }]}>
+                  Connecting Account...
+                </Text>
+                <Text style={[styles.statusSubtext, { color: theme.secondary }]}>
+                  Retrieving your account information
+                </Text>
+              </>
+            )}
+
+            {status === 'success' && (
+              <>
+                <View style={[styles.readyIcon, { backgroundColor: 'hsl(142, 76%, 36%)' }]}>
+                  <FontAwesome name="check" size={30} color="#fff" />
+                </View>
+                <Text style={[styles.statusText, { color: theme.foreground }]}>
+                  Connected Successfully!
+                </Text>
+                <Text style={[styles.statusSubtext, { color: theme.secondary }]}>
+                  Your account has been linked
+                </Text>
+              </>
+            )}
+
+            {status === 'error' && error && (
               <>
                 <View style={[styles.errorIcon, { backgroundColor: 'hsl(0, 70%, 50%)' }]}>
                   <FontAwesome name="exclamation" size={30} color="#fff" />
