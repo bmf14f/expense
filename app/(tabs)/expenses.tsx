@@ -65,13 +65,22 @@ export default function ExpensesPage() {
       </View>
 
       <View style={[styles.filters, { backgroundColor: theme.card }]}>
-        <TextInput
-          style={[styles.searchInput, { borderColor: theme.border, color: theme.foreground }]}
-          placeholder="Search transactions..."
-          placeholderTextColor={theme.secondary}
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-        />
+        <View style={styles.searchRow}>
+          <TextInput
+            style={[styles.searchInput, { borderColor: theme.border, color: theme.foreground }]}
+            placeholder="Search transactions..."
+            placeholderTextColor={theme.secondary}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
+          <TouchableOpacity 
+            style={[styles.batchButton, { backgroundColor: theme.accent, borderColor: theme.border }]}
+            onPress={() => setIsBatchCategorizationModalOpen(true)}
+          >
+            <FontAwesome name="tags" size={14} color="#fff" />
+            <Text style={styles.batchButtonText}>Batch</Text>
+          </TouchableOpacity>
+        </View>
         <View style={styles.filterRow}>
           <Text style={[styles.filterLabel, { color: theme.foreground }]}>Category:</Text>
           <View style={styles.categoryButtons}>
@@ -221,11 +230,30 @@ const styles = StyleSheet.create({
   filters: {
     padding: 15,
   },
+  searchRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 15,
+  },
   searchInput: {
+    flex: 1,
     borderWidth: 1,
     borderRadius: 8,
     padding: 12,
-    marginBottom: 15,
+  },
+  batchButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  batchButtonText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
   },
   filterRow: {
     marginBottom: 15,

@@ -56,7 +56,11 @@ export default function InsightsPage() {
       setIsLoadingInsights(true);
       try {
         const insights = await generateSpendingInsights(mockExpenses, mockUser.monthlyIncome);
-        setAiInsights(insights as any);
+        const formattedInsights = (insights as any).map((insight: any, index: number) => ({
+          ...insight,
+          icon: index === 0 ? 'lightbulb-o' : index === 1 ? 'line-chart' : index === 2 ? 'exclamation-triangle' : 'info-circle',
+        }));
+        setAiInsights(formattedInsights);
       } catch (error) {
         setAiInsights([{
           id: '1',
