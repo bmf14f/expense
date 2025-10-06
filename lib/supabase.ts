@@ -7,7 +7,7 @@ import { Platform } from 'react-native';
 // Get environment variables with fallback logic
 const getEnvVar = (key: string): string => {
   // Try Constants first (for Expo)
-  const extra = Constants.expoConfig?.extra ?? Constants.easConfig?.extra ?? Constants.manifest2?.extra;
+  const extra = Constants.expoConfig?.extra ?? Constants.easConfig?.extra ?? Constants.manifest2?.extra ?? Constants.manifest?.extra;
   if (extra && extra[key]) {
     return extra[key];
   }
@@ -20,8 +20,8 @@ const getEnvVar = (key: string): string => {
   return '';
 };
 
-const supabaseUrl = getEnvVar('supabaseUrl') || getEnvVar('SUPABASE_URL_EXPENSE');
-const supabaseAnonKey = getEnvVar('supabaseAnonKey') || getEnvVar('SUPABASE_ANON_KEY_EXPENSE');
+const supabaseUrl = getEnvVar('supabaseUrl') || process.env.SUPABASE_URL_EXPENSE || '';
+const supabaseAnonKey = getEnvVar('supabaseAnonKey') || process.env.SUPABASE_ANON_KEY_EXPENSE || '';
 
 // Enhanced logging for debugging
 console.log('Environment check:', {

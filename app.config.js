@@ -1,6 +1,16 @@
 
 import 'dotenv/config';
 
+// Load environment variables
+const SUPABASE_URL_EXPENSE = process.env.SUPABASE_URL_EXPENSE;
+const SUPABASE_ANON_KEY_EXPENSE = process.env.SUPABASE_ANON_KEY_EXPENSE;
+
+// Debug logging
+console.log('Environment variables in config:', {
+  SUPABASE_URL_EXPENSE: SUPABASE_URL_EXPENSE ? '[SET]' : '[MISSING]',
+  SUPABASE_ANON_KEY_EXPENSE: SUPABASE_ANON_KEY_EXPENSE ? '[SET]' : '[MISSING]'
+});
+
 export default {
   expo: {
     name: "expense-tracker",
@@ -39,8 +49,8 @@ export default {
       typedRoutes: true
     },
     extra: {
-      supabaseUrl: process.env.SUPABASE_URL_EXPENSE || '',
-      supabaseAnonKey: process.env.SUPABASE_ANON_KEY_EXPENSE || '',
+      supabaseUrl: SUPABASE_URL_EXPENSE || '',
+      supabaseAnonKey: SUPABASE_ANON_KEY_EXPENSE || '',
     }
   }
 };
