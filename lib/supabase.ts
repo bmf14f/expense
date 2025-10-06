@@ -4,15 +4,20 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-// Get environment variables with fallback logic
+// Get environment variables with proper fallback logic
 const getEnvVar = (key: string): string => {
-  // Try Constants first (for Expo)
+  // For web platform, check process.env first
+  if (Platform.OS === 'web' && typeof process !== 'undefined' && process.env && process.env[key]) {
+    return process.env[key];
+  }
+  
+  // Try Constants for native platforms
   const extra = Constants.expoConfig?.extra ?? Constants.easConfig?.extra ?? Constants.manifest2?.extra ?? Constants.manifest?.extra;
   if (extra && extra[key]) {
     return extra[key];
   }
   
-  // Try process.env (for Node.js environments)
+  // Try direct access to process.env as fallback
   if (typeof process !== 'undefined' && process.env && process.env[key]) {
     return process.env[key];
   }
@@ -20,10 +25,19 @@ const getEnvVar = (key: string): string => {
   return '';
 };
 
-const supabaseUrl = getEnvVar('supabaseUrl') || process.env.SUPABASE_URL_EXPENSE || '';
-const supabaseAnonKey = getEnvVar('supabaseAnonKey') || process.env.SUPABASE_ANON_KEY_EXPENSE || '';
+// Try different key formats to access the environment variables
+const supabaseUrl = getEnvVar('SUPABASE_URL_EXPENSE') || 
+                   getEnvVar('supabaseUrl') || 
+                   (typeof window !== 'undefined' && (window as any).ENV?.SUPABASE_URL_EXPENSE) ||
+                   '';
+
+const supabaseAnonKey = getEnvVar('SUPABASE_ANON_KEY_EXPENSE') || 
+                       getEnvVar('supabaseAnonKey') || 
+                       (typeof window !== 'undefined' && (window as any).ENV?.SUPABASE_ANON_KEY_EXPENSE) ||
+                       '';
 
 // Enhanced logging for debugging
+console.log('Platform:', Platform.OS);
 console.log('Environment check:', {
   hasConstants: !!Constants.expoConfig?.extra,
   hasProcessEnv: typeof process !== 'undefined' && !!process.env,
@@ -56,11 +70,15 @@ const webStorage = {
   },
 };
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    storage: Platform.OS === 'web' ? webStorage : AsyncStorage,
-    autoRefreshToken: true,
-    persistSession: true,
-    detectSessionInUrl: false,
-  },
-});
+export const supabase = createClient(
+  supabaseUrl || 'https://placeholder.supabase.co', 
+  supabaseAnonKey || 'placeholder-key', 
+  {
+    auth: {
+      storage: Platform.OS === 'web' ? webStorage : AsyncStorage,
+      autoRefreshToken: true,
+      persistSession: true,
+      detectSessionInUrl: false,
+    },
+  }
+);
