@@ -28,39 +28,6 @@ export interface Expense {
   description: string;
   date: string;
   exclude_from_budget: boolean;
-  is_from_plaid: boolean;
-  plaid_transaction_id: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface PendingTransaction {
-  id: string;
-  user_id: string;
-  plaid_transaction_id: string | null;
-  amount: number;
-  description: string;
-  transaction_date: string;
-  suggested_category_id: string | null;
-  suggested_category_name: string | null;
-  status: string;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface BankAccount {
-  id: string;
-  user_id: string;
-  plaid_account_id: string;
-  plaid_access_token: string;
-  institution_name: string;
-  account_name: string;
-  account_type: string | null;
-  account_subtype: string | null;
-  mask: string | null;
-  current_balance: number | null;
-  last_synced_at: string | null;
-  is_active: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -208,78 +175,7 @@ export const deleteExpense = async (expenseId: string) => {
   }
 };
 
-// Pending transactions operations
-export const getPendingTransactions = async (userId: string): Promise<PendingTransaction[]> => {
-  const { data, error } = await supabase
-    .from('pending_transactions')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('status', 'pending')
-    .order('transaction_date', { ascending: false });
-
-  if (error) {
-    console.error('Error fetching pending transactions:', error);
-    return [];
-  }
-  return data || [];
-};
-
-export const updatePendingTransaction = async (transactionId: string, updates: Partial<PendingTransaction>) => {
-  const { data, error } = await supabase
-    .from('pending_transactions')
-    .update(updates)
-    .eq('id', transactionId)
-    .select()
-    .single();
-
-  if (error) {
-    console.error('Error updating pending transaction:', error);
-    throw error;
-  }
-  return data;
-};
-
-export const deletePendingTransaction = async (transactionId: string) => {
-  const { error } = await supabase
-    .from('pending_transactions')
-    .delete()
-    .eq('id', transactionId);
-
-  if (error) {
-    console.error('Error deleting pending transaction:', error);
-    throw error;
-  }
-};
-
-// Bank account operations
-export const getBankAccounts = async (userId: string): Promise<BankAccount[]> => {
-  const { data, error } = await supabase
-    .from('bank_accounts')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('is_active', true)
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    console.error('Error fetching bank accounts:', error);
-    return [];
-  }
-  return data || [];
-};
-
-export const createBankAccount = async (account: Omit<BankAccount, 'id' | 'created_at' | 'updated_at'>) => {
-  const { data, error } = await supabase
-    .from('bank_accounts')
-    .insert(account)
-    .select()
-    .single();
-
-  if (error) {
-    console.error('Error creating bank account:', error);
-    throw error;
-  }
-  return data;
-};
+// No additional operations needed for simplified expense tracking
 
 // Utility functions
 export const calculateCategoryBreakdown = (expenses: Expense[], categories: Category[]) => {

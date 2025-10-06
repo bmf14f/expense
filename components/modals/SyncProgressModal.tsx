@@ -5,7 +5,6 @@ import {
   StyleSheet,
   Modal,
   TouchableOpacity,
-  ActivityIndicator,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
@@ -13,17 +12,11 @@ import FontAwesome from '@expo/vector-icons/FontAwesome';
 type SyncProgressModalProps = {
   visible: boolean;
   onClose: () => void;
-  progress: number;
-  status: string;
-  isComplete: boolean;
 };
 
 export default function SyncProgressModal({
   visible,
   onClose,
-  progress,
-  status,
-  isComplete,
 }: SyncProgressModalProps) {
   const { theme } = useTheme();
 
@@ -37,46 +30,21 @@ export default function SyncProgressModal({
       <View style={styles.modalOverlay}>
         <View style={[styles.modalContent, { backgroundColor: theme.card }]}>
           <View style={styles.modalBody}>
-            {!isComplete ? (
-              <>
-                <ActivityIndicator size="large" color={theme.primary} />
-                <Text style={[styles.title, { color: theme.foreground }]}>
-                  Syncing Transactions
-                </Text>
-                <Text style={[styles.status, { color: theme.secondary }]}>
-                  {status}
-                </Text>
-                <View style={[styles.progressBar, { backgroundColor: theme.border }]}>
-                  <View
-                    style={[
-                      styles.progressFill,
-                      { width: `${progress}%`, backgroundColor: theme.primary },
-                    ]}
-                  />
-                </View>
-                <Text style={[styles.percentage, { color: theme.foreground }]}>
-                  {progress}% Complete
-                </Text>
-              </>
-            ) : (
-              <>
-                <View style={[styles.successIcon, { backgroundColor: theme.primary }]}>
-                  <FontAwesome name="check" size={40} color="#fff" />
-                </View>
-                <Text style={[styles.title, { color: theme.foreground }]}>
-                  Sync Complete!
-                </Text>
-                <Text style={[styles.status, { color: theme.secondary }]}>
-                  All transactions have been imported successfully
-                </Text>
-                <TouchableOpacity
-                  style={[styles.closeButton, { backgroundColor: theme.primary }]}
-                  onPress={onClose}
-                >
-                  <Text style={styles.closeButtonText}>Done</Text>
-                </TouchableOpacity>
-              </>
-            )}
+            <View style={[styles.infoIcon, { backgroundColor: theme.primary }]}>
+              <FontAwesome name="info" size={40} color="#fff" />
+            </View>
+            <Text style={[styles.title, { color: theme.foreground }]}>
+              Sync Disabled
+            </Text>
+            <Text style={[styles.status, { color: theme.secondary }]}>
+              Bank synchronization has been removed. Add expenses manually using the expense tracker.
+            </Text>
+            <TouchableOpacity
+              style={[styles.closeButton, { backgroundColor: theme.primary }]}
+              onPress={onClose}
+            >
+              <Text style={styles.closeButtonText}>Got It</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </View>
@@ -112,22 +80,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 20,
   },
-  progressBar: {
-    width: '100%',
-    height: 8,
-    borderRadius: 4,
-    overflow: 'hidden',
-    marginBottom: 10,
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 4,
-  },
-  percentage: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  successIcon: {
+  infoIcon: {
     width: 80,
     height: 80,
     borderRadius: 40,

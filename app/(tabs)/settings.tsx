@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -7,7 +6,6 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  Image,
   Alert,
   ActivityIndicator,
 } from 'react-native';
@@ -16,13 +14,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useData } from '@/contexts/DataContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import AddCategoryModal from '@/components/modals/AddCategoryModal';
-import PlaidLinkModal from '@/components/modals/PlaidLinkModal';
-import SyncProgressModal from '@/components/modals/SyncProgressModal';
-import {
-  Profile,
-  Category,
-  BankAccount,
-} from '@/lib/database';
 
 export default function SettingsPage() {
   const { theme, isDark, toggleTheme } = useTheme();
@@ -30,16 +21,13 @@ export default function SettingsPage() {
   const { 
     profile, 
     categories, 
-    bankAccounts, 
     loading, 
     updateUserProfile, 
     addCategory
   } = useData();
-  
+
   const [monthlyIncome, setMonthlyIncome] = useState('');
   const [isAddCategoryModalOpen, setIsAddCategoryModalOpen] = useState(false);
-  const [isPlaidLinkModalOpen, setIsPlaidLinkModalOpen] = useState(false);
-  const [isSyncProgressModalOpen, setIsSyncProgressModalOpen] = useState(false);
 
   useEffect(() => {
     if (profile) {
@@ -174,60 +162,6 @@ export default function SettingsPage() {
       </View>
 
       <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
-        <Text style={[styles.cardTitle, { color: theme.foreground }]}>Connected Bank Accounts</Text>
-        <Text style={[styles.description, { color: theme.secondary }]}>
-          Manage your connected bank accounts and sync transactions
-        </Text>
-        {bankAccounts.length === 0 ? (
-          <Text style={[styles.emptyText, { color: theme.secondary }]}>
-            No bank accounts connected yet
-          </Text>
-        ) : (
-          bankAccounts.map((account) => (
-            <View key={account.id} style={[styles.accountCard, { borderColor: theme.border }]}>
-              <View style={styles.accountHeader}>
-                <View style={styles.accountLeft}>
-                  <FontAwesome
-                    name={account.account_type === 'checking' ? 'bank' : 'credit-card'}
-                    size={20}
-                    color={theme.primary}
-                  />
-                  <View style={styles.accountDetails}>
-                    <Text style={[styles.accountName, { color: theme.foreground }]}>
-                      {account.account_name}
-                    </Text>
-                    <Text style={[styles.accountMask, { color: theme.secondary }]}>
-                      ••••{account.mask}
-                    </Text>
-                  </View>
-                </View>
-                <TouchableOpacity>
-                  <FontAwesome name="times-circle" size={20} color="hsl(0, 70%, 50%)" />
-                </TouchableOpacity>
-              </View>
-              <Text style={[styles.lastSync, { color: theme.secondary }]}>
-                Last synced: {account.last_synced_at ? new Date(account.last_synced_at).toLocaleString() : 'Never'}
-              </Text>
-            </View>
-          ))
-        )}
-        <TouchableOpacity 
-          style={[styles.addAccountButton, { backgroundColor: theme.primary }]}
-          onPress={() => setIsPlaidLinkModalOpen(true)}
-        >
-          <FontAwesome name="plus" size={16} color="#fff" />
-          <Text style={styles.addAccountText}>Connect New Account</Text>
-        </TouchableOpacity>
-        <TouchableOpacity 
-          style={[styles.syncButton, { borderColor: theme.border }]}
-          onPress={() => setIsSyncProgressModalOpen(true)}
-        >
-          <FontAwesome name="refresh" size={16} color={theme.primary} />
-          <Text style={[styles.syncButtonText, { color: theme.primary }]}>Sync Transactions</Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
         <Text style={[styles.cardTitle, { color: theme.foreground }]}>Expense Categories</Text>
         <Text style={[styles.description, { color: theme.secondary }]}>
           Manage your expense categories
@@ -272,7 +206,7 @@ export default function SettingsPage() {
         </View>
         <View style={styles.notificationRow}>
           <Text style={[styles.notificationLabel, { color: theme.foreground }]}>
-            Transaction Sync Notifications
+            Expense Notifications
           </Text>
           <FontAwesome name="toggle-off" size={28} color={theme.border} />
         </View>
@@ -283,7 +217,7 @@ export default function SettingsPage() {
         onClose={() => setIsAddCategoryModalOpen(false)}
         onSave={async (categoryData) => {
           if (!user) return;
-          
+
           try {
             await addCategory({
               user_id: user.id,
@@ -298,20 +232,6 @@ export default function SettingsPage() {
             Alert.alert('Error', 'Failed to create category. Please try again.');
           }
         }}
-      />
-
-      <PlaidLinkModal
-        visible={isPlaidLinkModalOpen}
-        onClose={() => setIsPlaidLinkModalOpen(false)}
-        onSuccess={() => {
-          Alert.alert('Success', 'Bank account connected successfully!');
-          setIsPlaidLinkModalOpen(false);
-        }}
-      />
-
-      <SyncProgressModal
-        visible={isSyncProgressModalOpen}
-        onClose={() => setIsSyncProgressModalOpen(false)}
       />
     </ScrollView>
   );
@@ -352,11 +272,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 15,
-  },
-  profileImage: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
   },
   profileInitials: {
     fontSize: 24,
@@ -426,63 +341,6 @@ const styles = StyleSheet.create({
   },
   themeToggleText: {
     fontSize: 16,
-    fontWeight: '600',
-  },
-  accountCard: {
-    padding: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    marginBottom: 10,
-  },
-  accountHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  accountLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  accountDetails: {
-    marginLeft: 12,
-  },
-  accountName: {
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 4,
-  },
-  accountMask: {
-    fontSize: 12,
-  },
-  lastSync: {
-    fontSize: 12,
-  },
-  addAccountButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 12,
-    borderRadius: 8,
-    gap: 8,
-    marginBottom: 10,
-  },
-  addAccountText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  syncButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    gap: 8,
-  },
-  syncButtonText: {
-    fontSize: 14,
     fontWeight: '600',
   },
   categoriesGrid: {
