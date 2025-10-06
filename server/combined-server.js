@@ -8,7 +8,15 @@ const app = express();
 const PORT = 5000;
 const EXPO_PORT = 8081;
 
-app.use(cors());
+app.use(cors({
+  origin: [
+    'https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev',
+    'http://localhost:8081',
+    'http://0.0.0.0:5000',
+    'exp://tneyynu-anonymous-8081.exp.direct'
+  ],
+  credentials: true
+}));
 app.use(bodyParser.json());
 
 const configuration = new Configuration({

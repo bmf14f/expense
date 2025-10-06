@@ -24,10 +24,11 @@ type PlaidLinkModalProps = {
 
 const getBackendUrl = () => {
   if (Platform.OS === 'web') {
-    if (typeof window !== 'undefined' && window.location.hostname.includes('replit')) {
+    if (typeof window !== 'undefined') {
+      // Always use the current origin for web platform
       return window.location.origin;
     }
-    return 'http://localhost:5000';
+    return 'http://0.0.0.0:5000';
   }
   
   const replitDomain = 'a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev';
@@ -177,7 +178,11 @@ export default function PlaidLinkModal({
   const { open, ready } = usePlaidLink(config);
 
   const createLinkToken = async () => {
-    if (!user || !accountType) return;
+    if (!user || !accountType) {
+      setError('User authentication required. Please ensure you are logged in.');
+      setStatus('error');
+      return;
+    }
     
     setIsLoading(true);
     setError(null);
@@ -208,6 +213,8 @@ export default function PlaidLinkModal({
       
     } catch (error: any) {
       console.error('Error creating link token:', error);
+      console.error('API URL being used:', API_URL);
+      console.error('Request details:', { userId: user?.id, accountType: getAccountTypeInfo().displayName });
       setError(error.message || 'Failed to initialize Plaid Link. Please try again.');
       setStatus('error');
       setIsLoading(false);
@@ -278,10 +285,10 @@ export default function PlaidLinkModal({
   };
 
   useEffect(() => {
-    if (visible && accountType && !linkToken) {
+    if (visible && accountType && !linkToken && user) {
       createLinkToken();
     }
-  }, [visible, accountType]);
+  }, [visible, accountType, user]);
 
   useEffect(() => {
     if (Platform.OS === 'web' && ready && linkToken && status === 'ready') {
