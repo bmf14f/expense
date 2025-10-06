@@ -1,4 +1,3 @@
-```tsx
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -42,7 +41,7 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
     try {
       const response = await fetch(`${serverUrl}/create-link-token`, {
         method: 'POST',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${process.env.SUPABASE_ANON_KEY}`, // Replace with your Supabase anon key
         },
@@ -280,4 +279,3 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 });
-```
