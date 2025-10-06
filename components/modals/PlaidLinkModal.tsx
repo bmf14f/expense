@@ -12,9 +12,21 @@ import {
   Platform,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
+import Constants from 'expo-constants';
 import { useTheme } from '@/contexts/ThemeContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { AccountType } from './AccountTypeSelectionModal';
+
+const getApiBaseUrl = (): string => {
+  const extra = Constants.expoConfig?.extra ?? Constants.easConfig?.extra ?? Constants.manifest2?.extra ?? Constants.manifest?.extra;
+  if (extra && extra.apiBaseUrl) {
+    return extra.apiBaseUrl;
+  }
+  if (typeof window !== 'undefined') {
+    return window.location.origin;
+  }
+  return 'http://localhost:5000';
+};
 
 type PlaidLinkModalProps = {
   visible: boolean;
@@ -78,8 +90,11 @@ export default function PlaidLinkModal({
 
   const createLinkToken = async () => {
     setLoading(true);
+    const apiBaseUrl = getApiBaseUrl();
+    console.log('Using API base URL:', apiBaseUrl);
+    
     try {
-      const response = await fetch('https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev/api/create_link_token', {
+      const response = await fetch(`${apiBaseUrl}/api/create_link_token`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -88,14 +103,17 @@ export default function PlaidLinkModal({
       });
 
       if (!response.ok) {
-        throw new Error('Failed to create link token');
+        const errorData = await response.json().catch(() => ({}));
+        console.error('Failed to create link token:', response.status, errorData);
+        throw new Error(errorData.error || `Server error: ${response.status}`);
       }
 
       const data = await response.json();
+      console.log('Link token created successfully');
       setLinkToken(data.link_token);
     } catch (error) {
       console.error('Error creating link token:', error);
-      Alert.alert('Error', 'Failed to initialize Plaid Link. Please try again.');
+      Alert.alert('Error', `Failed to initialize Plaid Link: ${error instanceof Error ? error.message : 'Unknown error'}`);
       onClose();
     } finally {
       setLoading(false);
@@ -105,7 +123,8 @@ export default function PlaidLinkModal({
   const openInMobileBrowser = () => {
     if (!linkToken) return;
     
-    const redirectUri = 'https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev/plaid-return';
+    const apiBaseUrl = getApiBaseUrl();
+    const redirectUri = `${apiBaseUrl}/plaid-return`;
     const plaidUrl = `https://cdn.plaid.com/link/v2/stable/link.html?link_token=${linkToken}&redirect_uri=${encodeURIComponent(redirectUri)}&is_mobile_app=true`;
     
     setWaitingForReturn(true);
@@ -113,14 +132,17 @@ export default function PlaidLinkModal({
   };
 
   const handleWebViewMessage = async (event: any) => {
+    const apiBaseUrl = getApiBaseUrl();
+    
     try {
       const message = JSON.parse(event.nativeEvent.data);
+      console.log('Received Plaid message:', message.type);
       
       if (message.type === 'success' && message.public_token) {
         setLoading(true);
         
         // Exchange public token for access token
-        const exchangeResponse = await fetch('https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev/api/exchange_public_token', {
+        const exchangeResponse = await fetch(`${apiBaseUrl}/api/exchange_public_token`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -129,13 +151,16 @@ export default function PlaidLinkModal({
         });
 
         if (!exchangeResponse.ok) {
-          throw new Error('Failed to exchange token');
+          const errorData = await exchangeResponse.json().catch(() => ({}));
+          console.error('Token exchange failed:', errorData);
+          throw new Error(errorData.error || 'Failed to exchange token');
         }
 
         const exchangeData = await exchangeResponse.json();
+        console.log('Token exchanged, fetching account data...');
         
         // Get account data
-        const accountDataResponse = await fetch('https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev/api/get_account_data', {
+        const accountDataResponse = await fetch(`${apiBaseUrl}/api/get_account_data`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -147,21 +172,26 @@ export default function PlaidLinkModal({
         });
 
         if (!accountDataResponse.ok) {
-          throw new Error('Failed to get account data');
+          const errorData = await accountDataResponse.json().catch(() => ({}));
+          console.error('Failed to get account data:', errorData);
+          throw new Error(errorData.error || 'Failed to get account data');
         }
 
         const accountData = await accountDataResponse.json();
+        console.log('Account data received successfully');
         onSuccess(accountData);
         
       } else if (message.type === 'exit') {
+        console.log('User exited Plaid Link');
         onClose();
       } else if (message.type === 'error') {
+        console.error('Plaid Link error:', message.error);
         Alert.alert('Plaid Error', message.error || 'An error occurred during the connection process');
         onClose();
       }
     } catch (error) {
       console.error('Error handling Plaid message:', error);
-      Alert.alert('Error', 'Failed to connect account. Please try again.');
+      Alert.alert('Error', `Failed to connect account: ${error instanceof Error ? error.message : 'Unknown error'}`);
       onClose();
     } finally {
       setLoading(false);

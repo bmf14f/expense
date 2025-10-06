@@ -8,6 +8,20 @@ const app = express();
 const PORT = 5000;
 const EXPO_PORT = 8081;
 
+// Get dynamic Replit URL - must match frontend logic
+const getBaseUrl = () => {
+  if (process.env.REPLIT_DEV_DOMAIN) {
+    return `https://${process.env.REPLIT_DEV_DOMAIN}`;
+  }
+  if (process.env.REPL_SLUG && process.env.REPL_OWNER) {
+    return `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
+  }
+  return `http://localhost:${PORT}`;
+};
+
+const BASE_URL = getBaseUrl();
+console.log('Server base URL:', BASE_URL);
+
 // Plaid configuration
 const PLAID_CLIENT_ID = process.env.PLAID_CLIENT_ID;
 const PLAID_SECRET = process.env.PLAID_SECRET;
@@ -29,13 +43,33 @@ const client = new PlaidApi(configuration);
 // WARNING: Access tokens will be lost on server restart - implement database storage for production
 const accessTokens = new Map();
 
-app.use(cors({
-  origin: [
-    'https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev',
+// Build dynamic CORS allowlist
+const getAllowedOrigins = () => {
+  const origins = [
+    BASE_URL,
+    'http://localhost:5000',
     'http://localhost:8081',
-    'http://0.0.0.0:5000',
-    'exp://tneyynu-anonymous-8081.exp.direct'
-  ],
+    'http://0.0.0.0:5000'
+  ];
+  
+  // Add Expo tunnel patterns
+  if (process.env.REPL_SLUG && process.env.REPL_OWNER) {
+    origins.push(`https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`);
+  }
+  
+  return origins;
+};
+
+app.use(cors({
+  origin: (origin, callback) => {
+    const allowedOrigins = getAllowedOrigins();
+    // Allow requests with no origin (mobile apps, Postman, etc.)
+    if (!origin || allowedOrigins.includes(origin) || origin.includes('exp://')) {
+      callback(null, true);
+    } else {
+      callback(new Error('Not allowed by CORS'));
+    }
+  },
   credentials: true
 }));
 app.use(bodyParser.json());
@@ -60,7 +94,7 @@ app.post('/api/create_link_token', async (req, res) => {
       products: products,
       country_codes: ['US'],
       language: 'en',
-      redirect_uri: 'https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev/plaid-return',
+      redirect_uri: `${BASE_URL}/plaid-return`,
     };
 
     const createTokenResponse = await client.linkTokenCreate(configs);

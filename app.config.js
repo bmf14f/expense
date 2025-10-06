@@ -5,10 +5,24 @@ import 'dotenv/config';
 const SUPABASE_URL_EXPENSE = process.env.SUPABASE_URL_EXPENSE;
 const SUPABASE_ANON_KEY_EXPENSE = process.env.SUPABASE_ANON_KEY_EXPENSE;
 
+// Get API base URL (backend server)
+const getApiBaseUrl = () => {
+  if (process.env.REPLIT_DEV_DOMAIN) {
+    return `https://${process.env.REPLIT_DEV_DOMAIN}`;
+  }
+  if (process.env.REPL_SLUG && process.env.REPL_OWNER) {
+    return `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
+  }
+  return 'http://localhost:5000';
+};
+
+const API_BASE_URL = getApiBaseUrl();
+
 // Debug logging
 console.log('Environment variables in config:', {
   SUPABASE_URL_EXPENSE: SUPABASE_URL_EXPENSE ? '[SET]' : '[MISSING]',
-  SUPABASE_ANON_KEY_EXPENSE: SUPABASE_ANON_KEY_EXPENSE ? '[SET]' : '[MISSING]'
+  SUPABASE_ANON_KEY_EXPENSE: SUPABASE_ANON_KEY_EXPENSE ? '[SET]' : '[MISSING]',
+  API_BASE_URL
 });
 
 export default {
@@ -51,6 +65,7 @@ export default {
     extra: {
       supabaseUrl: SUPABASE_URL_EXPENSE || '',
       supabaseAnonKey: SUPABASE_ANON_KEY_EXPENSE || '',
+      apiBaseUrl: API_BASE_URL,
     }
   }
 };
