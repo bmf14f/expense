@@ -25,18 +25,13 @@ type PlaidLinkModalProps = {
 const getBackendUrl = () => {
   if (Platform.OS === 'web') {
     if (typeof window !== 'undefined' && window.location.hostname.includes('replit')) {
-      const currentUrl = window.location.origin;
-      return currentUrl.replace(':5000', ':3000');
+      return window.location.origin;
     }
-    return 'http://localhost:3000';
+    return 'http://localhost:5000';
   }
   
-  const replitDomain = process.env.EXPO_PUBLIC_REPLIT_DEV_DOMAIN || process.env.REPLIT_DEV_DOMAIN;
-  if (replitDomain) {
-    return `https://${replitDomain}:3000`;
-  }
-  
-  return 'http://10.0.2.2:3000';
+  const replitDomain = 'a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev';
+  return `https://${replitDomain}`;
 };
 
 const API_URL = getBackendUrl();
