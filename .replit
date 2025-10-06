@@ -30,6 +30,11 @@ task = "shell.exec"
 args = "export SUPABASE_URL_EXPENSE=\"$SUPABASE_URL_EXPENSE\" && export SUPABASE_ANON_KEY_EXPENSE=\"$SUPABASE_ANON_KEY_EXPENSE\" && npx expo start --tunnel"
 
 [[ports]]
+localPort = 4040
+externalPort = 3000
+exposeLocalhost = true
+
+[[ports]]
 localPort = 5000
 externalPort = 80
 
