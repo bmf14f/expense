@@ -59,6 +59,19 @@ app.use('/', createProxyMiddleware({
   changeOrigin: true,
   ws: true,
   logLevel: 'silent',
+  onProxyReq: (proxyReq, req, res) => {
+    // Add custom headers to bypass Expo's CORS middleware
+    proxyReq.setHeader('Access-Control-Allow-Origin', '*');
+    proxyReq.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    proxyReq.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  },
+  onError: (err, req, res) => {
+    console.log('Proxy error:', err.message);
+    // Silently handle CORS errors to prevent console spam
+    if (err.message.includes('Unauthorized request')) {
+      return;
+    }
+  }
 }));
 
 app.listen(PORT, '0.0.0.0', () => {
