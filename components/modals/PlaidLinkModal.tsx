@@ -14,22 +14,24 @@ import { useTheme } from '@/contexts/ThemeContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { WebView } from 'react-native-webview';
 
-// Only import Plaid SDK on native platforms
+// Import Plaid SDK - it should work on iOS
 let PlaidLink: any;
 let LinkSuccess: any;
 let LinkExit: any;
 let LinkLogLevel: any;
+let isPlaidAvailable = false;
 
-if (Platform.OS !== 'web') {
-  try {
-    const PlaidSDK = require('react-native-plaid-link-sdk');
-    PlaidLink = PlaidSDK.PlaidLink;
-    LinkSuccess = PlaidSDK.LinkSuccess;
-    LinkExit = PlaidSDK.LinkExit;
-    LinkLogLevel = PlaidSDK.LinkLogLevel;
-  } catch (e) {
-    console.log('Plaid SDK not available for this platform');
-  }
+try {
+  const PlaidSDK = require('react-native-plaid-link-sdk');
+  PlaidLink = PlaidSDK.PlaidLink;
+  LinkSuccess = PlaidSDK.LinkSuccess;
+  LinkExit = PlaidSDK.LinkExit;
+  LinkLogLevel = PlaidSDK.LinkLogLevel;
+  isPlaidAvailable = true;
+  console.log('Plaid SDK loaded successfully');
+} catch (e) {
+  console.log('Plaid SDK not available:', e.message);
+  isPlaidAvailable = false;
 }
 
 type PlaidLinkModalProps = {
@@ -53,6 +55,7 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
   // Get link token when modal opens
   useEffect(() => {
     if (visible && !linkToken) {
+      console.log('Modal opened, fetching link token for platform:', Platform.OS);
       fetchLinkToken();
     }
   }, [visible, userId, accountType]);
@@ -110,8 +113,12 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
     }
 
     setError(null);
+    console.log('handleConnectAccount called for platform:', Platform.OS);
     
     if (Platform.OS === 'web') {
+      setShowWebView(true);
+    } else {
+      // For native platforms, try to open WebView if Plaid SDK is not available
       setShowWebView(true);
     }
   };
@@ -205,7 +212,7 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
     }
   }, [visible]);
 
-  if (showWebView && Platform.OS === 'web' && linkToken) {
+  if (showWebView && linkToken) {
     return (
       <Modal
         visible={visible}
@@ -298,7 +305,7 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
                   Connect Bank Account
                 </Text>
               </TouchableOpacity>
-            ) : PlaidLink ? (
+            ) : isPlaidAvailable ? (
               <PlaidLink
                 tokenConfig={{
                   token: linkToken,
@@ -309,6 +316,10 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
               >
                 <TouchableOpacity 
                   style={[styles.connectButton, { backgroundColor: theme.primary }]}
+                  onPress={() => {
+                    console.log('PlaidLink button pressed');
+                    // The PlaidLink component should handle this automatically
+                  }}
                 >
                   <FontAwesome name="bank" size={16} color="#fff" />
                   <Text style={styles.connectButtonText}>
@@ -323,7 +334,7 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
               >
                 <FontAwesome name="bank" size={16} color="#fff" />
                 <Text style={styles.connectButtonText}>
-                  Connect Bank Account
+                  Connect Bank Account (WebView)
                 </Text>
               </TouchableOpacity>
             )
