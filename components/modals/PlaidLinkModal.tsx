@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -6,19 +6,29 @@ import {
   Modal,
   TouchableOpacity,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { AccountType } from './AccountTypeSelectionModal';
+import * as WebBrowser from 'expo-web-browser';
 
 type PlaidLinkModalProps = {
   visible: boolean;
   onClose: () => void;
   onSuccess: (accountData: any) => void;
+  accountType: AccountType | null;
 };
 
-export default function PlaidLinkModal({ visible, onClose, onSuccess }: PlaidLinkModalProps) {
+export default function PlaidLinkModal({ 
+  visible, 
+  onClose, 
+  onSuccess,
+  accountType 
+}: PlaidLinkModalProps) {
   const { theme } = useTheme();
   const [step, setStep] = useState<'select' | 'connecting' | 'success'>('select');
+  const [isLoadingToken, setIsLoadingToken] = useState(false);
 
   const mockBanks = [
     { id: '1', name: 'Chase', icon: 'bank' as const },
@@ -28,21 +38,70 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess }: PlaidLin
     { id: '5', name: 'American Express', icon: 'credit-card' as const },
   ];
 
-  const handleBankSelect = (bank: any) => {
+  const getAccountTypeInfo = () => {
+    switch (accountType) {
+      case 'bank':
+        return {
+          title: 'Bank Account',
+          description: 'Will retrieve balances and transactions',
+          products: ['auth', 'transactions'],
+        };
+      case 'investment':
+        return {
+          title: 'Investment Account',
+          description: 'Will retrieve account balances',
+          products: ['investments'],
+        };
+      case 'loan':
+        return {
+          title: 'Loan Account',
+          description: 'Will retrieve account balances',
+          products: ['liabilities'],
+        };
+      case 'credit':
+        return {
+          title: 'Credit Card',
+          description: 'Will retrieve transactions and balance',
+          products: ['transactions'],
+        };
+      default:
+        return {
+          title: 'Account',
+          description: 'Connect your account',
+          products: ['transactions'],
+        };
+    }
+  };
+
+  const handleBankSelect = async (bank: any) => {
     setStep('connecting');
-    setTimeout(() => {
-      setStep('success');
+    
+    try {
+      const accountTypeInfo = getAccountTypeInfo();
+      
       setTimeout(() => {
-        onSuccess({
-          accountName: `${bank.name} Checking`,
-          accountType: 'checking',
-          mask: '1234',
-          currentBalance: 2500.00,
-        });
-        setStep('select');
-        onClose();
-      }, 2000);
-    }, 1500);
+        setStep('success');
+        setTimeout(() => {
+          const mockData = {
+            accountName: `${bank.name} ${accountType === 'credit' ? 'Credit Card' : accountType === 'investment' ? 'Investment' : accountType === 'loan' ? 'Loan' : 'Checking'}`,
+            accountType: accountType,
+            mask: '1234',
+            currentBalance: accountType === 'investment' ? 45000.00 : accountType === 'loan' ? 15000.00 : 2500.00,
+            availableBalance: accountType === 'credit' ? 5000.00 : undefined,
+            transactions: (accountType === 'bank' || accountType === 'credit') ? [
+              { id: '1', description: 'Sample Transaction', amount: 50.00, date: new Date().toISOString() }
+            ] : undefined,
+            products: accountTypeInfo.products,
+          };
+          
+          onSuccess(mockData);
+          setStep('select');
+        }, 2000);
+      }, 1500);
+    } catch (error) {
+      console.error('Error connecting to bank:', error);
+      setStep('select');
+    }
   };
 
   return (
@@ -66,6 +125,16 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess }: PlaidLin
           {step === 'select' && (
             <>
               <View style={styles.modalBody}>
+                {accountType && (
+                  <View style={[styles.accountTypeInfo, { backgroundColor: theme.background, borderColor: theme.border }]}>
+                    <Text style={[styles.accountTypeTitle, { color: theme.foreground }]}>
+                      {getAccountTypeInfo().title}
+                    </Text>
+                    <Text style={[styles.accountTypeDescription, { color: theme.secondary }]}>
+                      {getAccountTypeInfo().description}
+                    </Text>
+                  </View>
+                )}
                 <Text style={[styles.subtitle, { color: theme.secondary }]}>
                   Select your bank to securely connect your account
                 </Text>
@@ -152,6 +221,20 @@ const styles = StyleSheet.create({
   },
   modalBody: {
     padding: 20,
+  },
+  accountTypeInfo: {
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    marginBottom: 16,
+  },
+  accountTypeTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  accountTypeDescription: {
+    fontSize: 13,
   },
   subtitle: {
     fontSize: 14,

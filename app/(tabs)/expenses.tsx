@@ -18,6 +18,7 @@ import AddExpenseModal from '@/components/modals/AddExpenseModal';
 import BatchCategorizationModal from '@/components/modals/BatchCategorizationModal';
 import PlaidLinkModal from '@/components/modals/PlaidLinkModal';
 import SyncProgressModal from '@/components/modals/SyncProgressModal';
+import AccountTypeSelectionModal, { AccountType } from '@/components/modals/AccountTypeSelectionModal';
 import {
   Category,
   Expense,
@@ -33,8 +34,10 @@ export default function ExpensesPage() {
   const [selectedPeriod, setSelectedPeriod] = useState('This Month');
   const [isAddExpenseModalOpen, setIsAddExpenseModalOpen] = useState(false);
   const [isBatchCategorizationModalOpen, setIsBatchCategorizationModalOpen] = useState(false);
+  const [isAccountTypeModalOpen, setIsAccountTypeModalOpen] = useState(false);
   const [isPlaidLinkModalOpen, setIsPlaidLinkModalOpen] = useState(false);
   const [isSyncProgressModalOpen, setIsSyncProgressModalOpen] = useState(false);
+  const [selectedAccountType, setSelectedAccountType] = useState<AccountType | null>(null);
 
   const handleDeleteExpense = async (expenseId: string) => {
     Alert.alert(
@@ -86,82 +89,57 @@ export default function ExpensesPage() {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <View style={[styles.header, { backgroundColor: theme.card, borderBottomColor: theme.border }]}>
-        <TouchableOpacity 
-          style={[styles.button, { backgroundColor: theme.primary }]}
-          onPress={() => setIsAddExpenseModalOpen(true)}
-        >
-          <Text style={styles.buttonText}>+ Add Expense</Text>
-        </TouchableOpacity>
-        <TouchableOpacity 
-          style={[styles.button, { backgroundColor: theme.accent }]}
-          onPress={() => setIsPlaidLinkModalOpen(true)}
-        >
-          <Text style={styles.buttonText}>Connect Bank</Text>
-        </TouchableOpacity>
-        <TouchableOpacity 
-          style={[styles.button, { backgroundColor: theme.primary }]}
-          onPress={() => setIsSyncProgressModalOpen(true)}
-        >
-          <Text style={styles.buttonText}>Sync Transactions</Text>
-        </TouchableOpacity>
+      <View style={[styles.header, { backgroundColor: theme.background, borderBottomColor: theme.border }]}>
+        <View style={styles.headerLeft}>
+          <Text style={[styles.pageTitle, { color: theme.foreground }]}>Expenses</Text>
+          <Text style={[styles.pageSubtitle, { color: theme.secondary }]}>Track and manage your spending</Text>
+        </View>
+        <View style={styles.headerRight}>
+          <TouchableOpacity 
+            style={[styles.headerButton, { backgroundColor: theme.card, borderColor: theme.border }]}
+            onPress={() => setIsAccountTypeModalOpen(true)}
+          >
+            <FontAwesome name="link" size={14} color={theme.foreground} />
+            <Text style={[styles.headerButtonText, { color: theme.foreground }]}>Connect Bank</Text>
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={[styles.headerButton, { backgroundColor: theme.card, borderColor: theme.border }]}
+            onPress={() => setIsSyncProgressModalOpen(true)}
+          >
+            <FontAwesome name="calendar" size={14} color={theme.foreground} />
+            <Text style={[styles.headerButtonText, { color: theme.foreground }]}>Sync Transactions</Text>
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={[styles.headerButton, styles.addButton, { backgroundColor: theme.primary }]}
+            onPress={() => setIsAddExpenseModalOpen(true)}
+          >
+            <FontAwesome name="plus" size={14} color="#fff" />
+            <Text style={[styles.headerButtonText, { color: '#fff' }]}>Add Expense</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
-      <View style={[styles.filters, { backgroundColor: theme.card }]}>
-        <View style={styles.searchRow}>
+      <View style={[styles.filters, { backgroundColor: theme.card, borderColor: theme.border }]}>
+        <View style={styles.filterRow}>
+          <TouchableOpacity style={[styles.dropdown, { borderColor: theme.border, backgroundColor: theme.background }]}>
+            <Text style={[styles.dropdownText, { color: theme.foreground }]}>
+              {selectedCategory === 'all' ? 'All Categories' : selectedCategory}
+            </Text>
+            <FontAwesome name="chevron-down" size={12} color={theme.secondary} />
+          </TouchableOpacity>
+          
+          <TouchableOpacity style={[styles.dropdown, { borderColor: theme.border, backgroundColor: theme.background }]}>
+            <Text style={[styles.dropdownText, { color: theme.foreground }]}>{selectedPeriod}</Text>
+            <FontAwesome name="chevron-down" size={12} color={theme.secondary} />
+          </TouchableOpacity>
+          
           <TextInput
-            style={[styles.searchInput, { borderColor: theme.border, color: theme.foreground }]}
-            placeholder="Search transactions..."
+            style={[styles.searchInput, { borderColor: theme.border, color: theme.foreground, backgroundColor: theme.background }]}
+            placeholder="Search expenses..."
             placeholderTextColor={theme.secondary}
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
-          <TouchableOpacity 
-            style={[styles.batchButton, { backgroundColor: theme.accent, borderColor: theme.border }]}
-            onPress={() => setIsBatchCategorizationModalOpen(true)}
-          >
-            <FontAwesome name="tags" size={14} color="#fff" />
-            <Text style={styles.batchButtonText}>Batch</Text>
-          </TouchableOpacity>
-        </View>
-        <View style={styles.filterRow}>
-          <Text style={[styles.filterLabel, { color: theme.foreground }]}>Category:</Text>
-          <View style={styles.categoryButtons}>
-            <TouchableOpacity
-              style={[
-                styles.categoryButton,
-                { borderColor: theme.border },
-                selectedCategory === 'all' && { backgroundColor: theme.primary },
-              ]}
-              onPress={() => setSelectedCategory('all')}
-            >
-              <Text style={[styles.categoryButtonText, { color: selectedCategory === 'all' ? '#fff' : theme.foreground }]}>
-                All
-              </Text>
-            </TouchableOpacity>
-            {categories.slice(0, 3).map((category) => (
-              <TouchableOpacity
-                key={category.id}
-                style={[
-                  styles.categoryButton,
-                  { borderColor: theme.border },
-                  selectedCategory === category.name && { backgroundColor: theme.primary },
-                ]}
-                onPress={() => setSelectedCategory(category.name)}
-              >
-                <Text style={[styles.categoryButtonText, { color: selectedCategory === category.name ? '#fff' : theme.foreground }]}>
-                  {category.name}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-        <View style={styles.filterRow}>
-          <Text style={[styles.filterLabel, { color: theme.foreground }]}>Period:</Text>
-          <TouchableOpacity style={[styles.periodSelector, { borderColor: theme.border }]}>
-            <Text style={[styles.periodText, { color: theme.foreground }]}>{selectedPeriod}</Text>
-            <FontAwesome name="chevron-down" size={12} color={theme.foreground} />
-          </TouchableOpacity>
         </View>
       </View>
 
@@ -176,37 +154,47 @@ export default function ExpensesPage() {
               <Text style={[styles.monthHeader, { color: theme.primary }]}>{monthYear}</Text>
               {monthExpenses.map((expense: Expense) => {
                 const category = categories.find(cat => cat.id === expense.category_id);
+                const getCategoryIcon = (catName: string) => {
+                  const name = catName?.toLowerCase() || '';
+                  if (name.includes('food') || name.includes('restaurant')) return 'cutlery';
+                  if (name.includes('transport') || name.includes('car')) return 'car';
+                  if (name.includes('shopping')) return 'shopping-bag';
+                  if (name.includes('entertainment')) return 'film';
+                  if (name.includes('bills') || name.includes('utilities')) return 'home';
+                  if (name.includes('health')) return 'medkit';
+                  return 'circle';
+                };
                 return (
                   <View
                     key={expense.id}
                     style={[styles.expenseRow, { backgroundColor: theme.card, borderColor: theme.border }]}
                   >
                     <View style={styles.expenseLeft}>
-                      <View style={styles.expenseIconContainer}>
-                        <FontAwesome name="circle" size={12} color={theme.primary} />
+                      <View style={[styles.expenseIconContainer, { backgroundColor: '#FDB441' }]}>
+                        <FontAwesome name={getCategoryIcon(category?.name || '')} size={18} color="#fff" />
                       </View>
                       <View style={styles.expenseInfo}>
                         <Text style={[styles.expenseDescription, { color: theme.foreground }]}>
                           {expense.description}
                         </Text>
                         <Text style={[styles.expenseCategory, { color: theme.secondary }]}>
-                          {category?.name || 'Other'} • {new Date(expense.date).toLocaleDateString()}
+                          {category?.name || 'Other'} • {new Date(expense.date).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: 'numeric' })}
                           {expense.is_from_plaid && (
-                            <Text style={[styles.autoBadge, { color: theme.primary }]}> • Auto-imported</Text>
+                            <Text style={[styles.autoBadge, { color: theme.secondary }]}> • Auto-imported</Text>
                           )}
                         </Text>
                       </View>
                     </View>
                     <View style={styles.expenseRight}>
                       <Text style={[styles.expenseAmount, { color: theme.foreground }]}>
-                        ${expense.amount.toFixed(2)}
+                        -${expense.amount.toFixed(2)}
                       </Text>
                       <View style={styles.expenseActions}>
-                        <TouchableOpacity>
+                        <TouchableOpacity style={styles.iconButton}>
                           <FontAwesome name="edit" size={16} color={theme.primary} />
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={() => handleDeleteExpense(expense.id)}>
-                          <FontAwesome name="trash" size={16} color="hsl(0, 70%, 50%)" />
+                        <TouchableOpacity style={styles.iconButton} onPress={() => handleDeleteExpense(expense.id)}>
+                          <FontAwesome name="trash" size={16} color="#E74C3C" />
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -262,13 +250,30 @@ export default function ExpensesPage() {
         category="Food"
       />
 
+      <AccountTypeSelectionModal
+        visible={isAccountTypeModalOpen}
+        onClose={() => setIsAccountTypeModalOpen(false)}
+        onSelect={(accountType) => {
+          setSelectedAccountType(accountType);
+          setIsPlaidLinkModalOpen(true);
+        }}
+      />
+
       <PlaidLinkModal
         visible={isPlaidLinkModalOpen}
-        onClose={() => setIsPlaidLinkModalOpen(false)}
-        onSuccess={() => {
-          Alert.alert('Success', 'Bank account connected successfully!');
+        onClose={() => {
           setIsPlaidLinkModalOpen(false);
+          setSelectedAccountType(null);
         }}
+        onSuccess={(accountData) => {
+          Alert.alert(
+            'Success', 
+            `Bank account connected successfully!\n\nAccount: ${accountData.accountName}\nType: ${selectedAccountType}\nBalance: $${accountData.currentBalance?.toFixed(2) || '0.00'}`
+          );
+          setIsPlaidLinkModalOpen(false);
+          setSelectedAccountType(null);
+        }}
+        accountType={selectedAccountType}
       />
 
       <SyncProgressModal
@@ -285,95 +290,87 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
-    padding: 15,
-    gap: 10,
-    borderBottomWidth: 1,
-  },
-  button: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 8,
+    justifyContent: 'space-between',
     alignItems: 'center',
+    padding: 20,
+    paddingBottom: 15,
   },
-  buttonText: {
-    color: '#fff',
-    fontWeight: '600',
-    fontSize: 12,
+  headerLeft: {
+    flex: 1,
   },
-  filters: {
-    padding: 15,
+  pageTitle: {
+    fontSize: 28,
+    fontWeight: '700',
+    marginBottom: 4,
   },
-  searchRow: {
+  pageSubtitle: {
+    fontSize: 14,
+  },
+  headerRight: {
     flexDirection: 'row',
     gap: 10,
-    marginBottom: 15,
+  },
+  headerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  addButton: {
+    borderWidth: 0,
+  },
+  headerButtonText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  filters: {
+    padding: 20,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    marginBottom: 0,
+  },
+  filterRow: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'center',
+  },
+  dropdown: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderRadius: 8,
+    minWidth: 140,
+    gap: 8,
+  },
+  dropdownText: {
+    fontSize: 14,
+    fontWeight: '500',
   },
   searchInput: {
     flex: 1,
     borderWidth: 1,
     borderRadius: 8,
-    padding: 12,
-  },
-  batchButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  batchButtonText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  filterRow: {
-    marginBottom: 15,
-  },
-  filterLabel: {
     fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 8,
-  },
-  categoryButtons: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  categoryButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-  },
-  categoryButtonText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  periodSelector: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 12,
-    borderWidth: 1,
-    borderRadius: 8,
-  },
-  periodText: {
-    fontSize: 14,
-    fontWeight: '600',
   },
   expensesList: {
     flex: 1,
   },
   expensesListContent: {
-    padding: 15,
+    padding: 20,
   },
   monthGroup: {
-    marginBottom: 20,
+    marginBottom: 24,
   },
   monthHeader: {
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: '700',
     marginBottom: 12,
   },
@@ -381,10 +378,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 15,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginBottom: 10,
+    padding: 16,
+    borderRadius: 0,
+    borderBottomWidth: 1,
+    marginBottom: 0,
   },
   expenseLeft: {
     flexDirection: 'row',
@@ -392,33 +389,42 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   expenseIconContainer: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginRight: 12,
   },
   expenseInfo: {
     flex: 1,
   },
   expenseDescription: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
     marginBottom: 4,
   },
   expenseCategory: {
-    fontSize: 12,
+    fontSize: 13,
   },
   autoBadge: {
-    fontWeight: '600',
+    fontWeight: '400',
   },
   expenseRight: {
     alignItems: 'flex-end',
+    flexDirection: 'row',
+    gap: 16,
   },
   expenseAmount: {
     fontSize: 16,
-    fontWeight: '700',
-    marginBottom: 8,
+    fontWeight: '600',
   },
   expenseActions: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 8,
+  },
+  iconButton: {
+    padding: 4,
   },
   loadMoreButton: {
     padding: 15,
