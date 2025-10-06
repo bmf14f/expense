@@ -1,104 +1,126 @@
-import OpenAI from 'openai';
+type Expense = {
+  amount: number;
+  description: string;
+  category: string;
+  date: Date;
+  excludeFromBudget?: boolean;
+};
 
-export async function generateSpendingInsights(expenses: any[], monthlyIncome: number) {
-  if (!process.env.XAI_API_KEY) {
-    return [
-      {
-        id: '1',
-        text: "You're spending 59% more on Food than Transport this month",
-        icon: 'lightbulb-o',
-        color: 'hsl(203.8863, 88.2845%, 53.1373%)',
-      },
-      {
-        id: '2',
-        text: 'Your daily spending average is $10.78, which is 15% lower than last month',
-        icon: 'trending-down',
-        color: 'hsl(159.7826, 100%, 36.0784%)',
-      },
-      {
-        id: '3',
-        text: 'Entertainment spending spiked 40% in the last week',
-        icon: 'exclamation-triangle',
-        color: 'hsl(341.4894, 75.2000%, 50.9804%)',
-      },
-    ];
+type Insight = {
+  id: string;
+  text: string;
+  color: string;
+};
+
+export async function generateSpendingInsights(
+  expenses: Expense[],
+  monthlyIncome: number
+): Promise<Insight[]> {
+  const XAI_API_KEY = process.env.EXPO_PUBLIC_XAI_API_KEY || process.env.XAI_API_KEY;
+
+  if (!XAI_API_KEY) {
+    return getMockInsights(expenses, monthlyIncome);
   }
 
   try {
-    const openai = new OpenAI({ 
-      baseURL: 'https://api.x.ai/v1', 
-      apiKey: process.env.XAI_API_KEY 
-    });
+    const categoryTotals: Record<string, number> = {};
+    let totalSpent = 0;
 
-    const categoryBreakdown: { [key: string]: number } = {};
     expenses.forEach((expense) => {
       if (!expense.excludeFromBudget) {
-        categoryBreakdown[expense.category] = 
-          (categoryBreakdown[expense.category] || 0) + expense.amount;
+        totalSpent += expense.amount;
+        categoryTotals[expense.category] = (categoryTotals[expense.category] || 0) + expense.amount;
       }
     });
 
-    const totalSpent = Object.values(categoryBreakdown).reduce((sum, amt) => sum + amt, 0);
-    const budgetUsed = (totalSpent / monthlyIncome) * 100;
+    const topCategory = Object.entries(categoryTotals).reduce((max, [cat, amount]) =>
+      amount > (max[1] || 0) ? [cat, amount] : max, ['', 0]
+    );
 
-    const prompt = `Analyze these spending patterns and provide 3-5 personalized financial insights:
-    
-Monthly Income: $${monthlyIncome}
-Total Spent: $${totalSpent.toFixed(2)}
-Budget Used: ${budgetUsed.toFixed(1)}%
+    const prompt = `Analyze spending patterns and provide 3 brief financial insights:
+- Total spent: $${totalSpent.toFixed(2)} (Income: $${monthlyIncome})
+- Top category: ${topCategory[0]} ($${topCategory[1]})
+- Number of transactions: ${expenses.length}
 
-Category Breakdown:
-${Object.entries(categoryBreakdown)
-  .map(([category, amount]) => `- ${category}: $${amount.toFixed(2)} (${((amount / totalSpent) * 100).toFixed(1)}%)`)
-  .join('\n')}
+Provide exactly 3 short insights (max 15 words each) about spending habits, savings opportunities, or budget recommendations.
+Format: One insight per line, no numbering or bullets.`;
 
-Provide concise, actionable insights about spending patterns, comparisons between categories, and budget health. Format as JSON array of objects with "text" field.`;
-
-    const response = await openai.chat.completions.create({
-      model: 'grok-2-1212',
-      messages: [
-        {
-          role: 'system',
-          content: 'You are a financial advisor analyzing spending patterns. Provide clear, helpful insights.',
-        },
-        {
-          role: 'user',
-          content: prompt,
-        },
-      ],
-      response_format: { type: 'json_object' },
+    const response = await fetch('https://api.x.ai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${XAI_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: 'grok-2-latest',
+        messages: [
+          {
+            role: 'system',
+            content: 'You are a financial advisor providing brief, actionable spending insights.',
+          },
+          {
+            role: 'user',
+            content: prompt,
+          },
+        ],
+        max_tokens: 150,
+        temperature: 0.7,
+      }),
     });
 
-    const result = JSON.parse(response.choices[0].message.content || '{}');
-    const insights = result.insights || [];
+    if (!response.ok) {
+      throw new Error(`X.AI API error: ${response.statusText}`);
+    }
 
-    return insights.map((insight: any, index: number) => ({
-      id: String(index + 1),
-      text: insight.text,
-      icon: 'lightbulb-o',
-      color: `hsl(${index * 60}, 70%, 60%)`,
+    const data = await response.json();
+    const insightsText = data.choices[0].message.content.trim();
+    const insightsArray = insightsText.split('\n').filter((line: string) => line.trim());
+
+    const colors = ['hsl(142, 76%, 36%)', 'hsl(217, 91%, 60%)', 'hsl(36, 100%, 50%)'];
+
+    return insightsArray.slice(0, 3).map((text: string, index: number) => ({
+      id: `insight-${index + 1}`,
+      text: text.replace(/^[-•*]\s*/, '').trim(),
+      color: colors[index] || colors[0],
     }));
   } catch (error) {
-    console.error('Failed to generate AI insights:', error);
-    return [
-      {
-        id: '1',
-        text: "You're spending 59% more on Food than Transport this month",
-        icon: 'lightbulb-o',
-        color: 'hsl(203.8863, 88.2845%, 53.1373%)',
-      },
-      {
-        id: '2',
-        text: 'Your daily spending average is $10.78, which is 15% lower than last month',
-        icon: 'trending-down',
-        color: 'hsl(159.7826, 100%, 36.0784%)',
-      },
-      {
-        id: '3',
-        text: 'Entertainment spending spiked 40% in the last week',
-        icon: 'exclamation-triangle',
-        color: 'hsl(341.4894, 75.2000%, 50.9804%)',
-      },
-    ];
+    console.error('Error generating AI insights:', error);
+    return getMockInsights(expenses, monthlyIncome);
   }
+}
+
+function getMockInsights(expenses: Expense[], monthlyIncome: number): Insight[] {
+  const categoryTotals: Record<string, number> = {};
+  let totalSpent = 0;
+
+  expenses.forEach((expense) => {
+    if (!expense.excludeFromBudget) {
+      totalSpent += expense.amount;
+      categoryTotals[expense.category] = (categoryTotals[expense.category] || 0) + expense.amount;
+    }
+  });
+
+  const topCategory = Object.entries(categoryTotals).reduce((max, [cat, amount]) =>
+    amount > (max[1] || 0) ? [cat, amount] : max, ['', 0]
+  );
+
+  const percentOfIncome = monthlyIncome > 0 ? (totalSpent / monthlyIncome) * 100 : 0;
+
+  return [
+    {
+      id: 'insight-1',
+      text: `You've spent ${percentOfIncome.toFixed(0)}% of your monthly income so far`,
+      color: 'hsl(142, 76%, 36%)',
+    },
+    {
+      id: 'insight-2',
+      text: `${topCategory[0]} is your highest spending category at $${topCategory[1]?.toFixed(2) || 0}`,
+      color: 'hsl(217, 91%, 60%)',
+    },
+    {
+      id: 'insight-3',
+      text: `You have ${expenses.length} transactions this month`,
+      color: 'hsl(36, 100%, 50%)',
+    },
+  ];
 }

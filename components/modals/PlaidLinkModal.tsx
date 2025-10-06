@@ -27,9 +27,21 @@ type PlaidLinkModalProps = {
   accountType: AccountType | null;
 };
 
-const API_URL = Platform.OS === 'web' 
-  ? 'http://localhost:3000'
-  : 'http://10.0.2.2:3000';
+const getBackendUrl = () => {
+  const replitDomain = process.env.EXPO_PUBLIC_REPLIT_DOMAINS || process.env.REPLIT_DOMAINS;
+  
+  if (replitDomain) {
+    return `https://${replitDomain.replace(/^https?:\/\//, '')}`.replace(':5000', ':3000');
+  }
+  
+  if (Platform.OS === 'web') {
+    return 'http://localhost:3000';
+  }
+  
+  return 'http://10.0.2.2:3000';
+};
+
+const API_URL = getBackendUrl();
 
 export default function PlaidLinkModal({ 
   visible, 
@@ -108,6 +120,13 @@ export default function PlaidLinkModal({
 
       create({
         token: linkToken,
+        noLoadingState: false,
+      });
+
+      setStatus('ready');
+      setIsLoading(false);
+      
+      open({
         onSuccess: async (success: LinkSuccess) => {
           setStatus('connecting');
           await handlePlaidSuccess(success.publicToken, success.metadata);
@@ -117,11 +136,6 @@ export default function PlaidLinkModal({
         },
         iOSPresentationStyle: LinkIOSPresentationStyle.MODAL,
       });
-
-      setStatus('ready');
-      setIsLoading(false);
-      
-      open();
       
     } catch (error: any) {
       console.error('Error initializing Plaid Link:', error);
