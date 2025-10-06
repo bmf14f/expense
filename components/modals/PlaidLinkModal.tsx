@@ -7,10 +7,24 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
+  Platform,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { PlaidLink, LinkSuccess, LinkExit, LinkLogLevel } from 'react-native-plaid-link-sdk';
+
+// Only import Plaid SDK on native platforms
+let PlaidLink: any, LinkSuccess: any, LinkExit: any, LinkLogLevel: any;
+if (Platform.OS !== 'web') {
+  try {
+    const plaidModule = require('react-native-plaid-link-sdk');
+    PlaidLink = plaidModule.PlaidLink;
+    LinkSuccess = plaidModule.LinkSuccess;
+    LinkExit = plaidModule.LinkExit;
+    LinkLogLevel = plaidModule.LinkLogLevel;
+  } catch (e) {
+    console.warn('Plaid SDK not available:', e);
+  }
+}
 
 type PlaidLinkModalProps = {
   visible: boolean;
@@ -83,14 +97,54 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
     onClose();
   };
 
-  const handleLinkExit = (exit: LinkExit) => {
+  const handleLinkExit = (exit: any) => {
     console.log('Plaid Link Exit:', exit);
-    if (exit.error) {
+    if (exit?.error) {
       const errorMsg = exit.error.error_message || 'Connection failed';
       setError(errorMsg);
       Alert.alert('Connection Error', errorMsg);
     }
     onClose();
+  };
+
+  // Web-specific Plaid Link handler
+  const handleWebPlaidLink = () => {
+    if (Platform.OS === 'web') {
+      // Open Plaid Link in a popup window for web
+      const plaidUrl = `${serverUrl}/api/plaid/link?userId=${userId}&accountType=${accountType || ''}`;
+      const popup = window.open(plaidUrl, 'plaid-link', 'width=600,height=700,scrollbars=yes,resizable=yes');
+      
+      // Listen for messages from the popup
+      const messageListener = (event: MessageEvent) => {
+        if (event.origin !== serverUrl) return;
+        
+        if (event.data.type === 'SUCCESS') {
+          popup?.close();
+          window.removeEventListener('message', messageListener);
+          onSuccess(event.data.publicToken, event.data.metadata);
+        } else if (event.data.type === 'ERROR') {
+          popup?.close();
+          window.removeEventListener('message', messageListener);
+          setError(event.data.error);
+          Alert.alert('Connection Error', event.data.error);
+        } else if (event.data.type === 'EXIT') {
+          popup?.close();
+          window.removeEventListener('message', messageListener);
+          onClose();
+        }
+      };
+      
+      window.addEventListener('message', messageListener);
+      
+      // Check if popup was closed manually
+      const checkClosed = setInterval(() => {
+        if (popup?.closed) {
+          clearInterval(checkClosed);
+          window.removeEventListener('message', messageListener);
+          onClose();
+        }
+      }, 1000);
+    }
   };
 
   // Reset state when modal closes
@@ -144,32 +198,57 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
               </Text>
             </View>
           ) : linkToken ? (
-            <PlaidLink
-              tokenConfig={{
-                token: linkToken,
-                logLevel: LinkLogLevel.ERROR,
-                noLoadingState: false,
-              }}
-              options={{
-                displayName: 'Your App Name',
-              }}
-              onSuccess={handleLinkSuccess}
-              onExit={handleLinkExit}
-              presentationStyle="MODAL"
-            >
-              {({ open }) => (
-                <TouchableOpacity
-                  style={[styles.connectButton, { backgroundColor: theme.primary }]}
-                  onPress={() => {
-                    console.log('Opening Plaid Link');
-                    open();
+            Platform.OS === 'web' ? (
+              // Web implementation - use popup
+              <TouchableOpacity
+                style={[styles.connectButton, { backgroundColor: theme.primary }]}
+                onPress={() => {
+                  console.log('Opening Plaid Link (Web)');
+                  handleWebPlaidLink();
+                }}
+              >
+                <FontAwesome name="bank" size={16} color="#fff" />
+                <Text style={styles.connectButtonText}>Connect Bank Account</Text>
+              </TouchableOpacity>
+            ) : (
+              // Native implementation - use PlaidLink component
+              PlaidLink ? (
+                <PlaidLink
+                  tokenConfig={{
+                    token: linkToken,
+                    logLevel: LinkLogLevel?.ERROR,
+                    noLoadingState: false,
                   }}
+                  options={{
+                    displayName: 'Your App Name',
+                  }}
+                  onSuccess={handleLinkSuccess}
+                  onExit={handleLinkExit}
+                  presentationStyle="MODAL"
                 >
-                  <FontAwesome name="bank" size={16} color="#fff" />
-                  <Text style={styles.connectButtonText}>Connect Bank Account</Text>
+                  {({ open }: any) => (
+                    <TouchableOpacity
+                      style={[styles.connectButton, { backgroundColor: theme.primary }]}
+                      onPress={() => {
+                        console.log('Opening Plaid Link (Native)');
+                        open();
+                      }}
+                    >
+                      <FontAwesome name="bank" size={16} color="#fff" />
+                      <Text style={styles.connectButtonText}>Connect Bank Account</Text>
+                    </TouchableOpacity>
+                  )}
+                </PlaidLink>
+              ) : (
+                <TouchableOpacity
+                  style={[styles.retryButton, { backgroundColor: theme.secondary }]}
+                  onPress={() => setError('Plaid SDK not available on this platform')}
+                >
+                  <FontAwesome name="exclamation-triangle" size={16} color="#fff" />
+                  <Text style={styles.connectButtonText}>Platform Not Supported</Text>
                 </TouchableOpacity>
-              )}
-            </PlaidLink>
+              )
+            )
           ) : (
             <TouchableOpacity
               style={[styles.retryButton, { backgroundColor: theme.secondary }]}
