@@ -23,6 +23,7 @@ const plaidConfig = new Configuration({
     headers: {
       'PLAID-CLIENT-ID': process.env.PLAID_CLIENT_ID,
       'PLAID-SECRET': process.env.PLAID_SECRET,
+      'Plaid-Version': '2020-09-14',
     },
   },
 });
@@ -90,31 +91,36 @@ app.post('/api/plaid/link_token', async (req, res) => {
   try {
     const { userId, accountType } = req.body;
 
-    const products = ['transactions'];
-    const accountFilters = {};
+    let products = ['transactions'];
+    let accountFilters = null;
 
-    // Configure account filters based on account type
+    // Configure products and account filters based on account type
     if (accountType) {
       switch (accountType) {
         case 'depository':
-          accountFilters.depository = {
-            account_subtypes: ['checking', 'savings', 'hsa', 'cd', 'money_market', 'paypal', 'prepaid']
+          accountFilters = {
+            depository: {
+              account_subtypes: ['checking', 'savings']
+            }
           };
           break;
         case 'credit':
-          accountFilters.credit = {
-            account_subtypes: ['credit_card', 'paypal']
+          accountFilters = {
+            credit: {
+              account_subtypes: ['credit card']
+            }
           };
           break;
         case 'investment':
-          products.push('investments');
-          accountFilters.investment = {
-            account_subtypes: ['401k', '403B', '457b', '401a', 'ira', 'roth', 'taxable', 'education_savings_account']
-          };
+          // For investments, use the investments product without account filters
+          // Account filters with investments product can be unreliable
+          products = ['investments'];
           break;
         case 'loan':
-          accountFilters.loan = {
-            account_subtypes: ['auto', 'business', 'commercial', 'construction', 'consumer', 'home_equity', 'loan', 'mortgage', 'overdraft', 'line_of_credit', 'student']
+          accountFilters = {
+            loan: {
+              account_subtypes: ['auto', 'mortgage', 'student']
+            }
           };
           break;
       }
@@ -128,14 +134,23 @@ app.post('/api/plaid/link_token', async (req, res) => {
       products: products,
       country_codes: ['US'],
       language: 'en',
-      ...(Object.keys(accountFilters).length > 0 && { account_filters: accountFilters }),
     };
+
+    // Only add account_filters if they are defined
+    if (accountFilters) {
+      request.account_filters = accountFilters;
+    }
+
+    console.log('Creating link token with request:', JSON.stringify(request, null, 2));
 
     const response = await plaidClient.linkTokenCreate(request);
     res.json({ link_token: response.data.link_token });
   } catch (error) {
-    console.error('Error creating link token:', error);
-    res.status(500).json({ error: 'Failed to create link token' });
+    console.error('Error creating link token:', error.response?.data || error.message);
+    res.status(500).json({ 
+      error: 'Failed to create link token',
+      details: error.response?.data?.error_message || error.message
+    });
   }
 });
 

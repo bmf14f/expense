@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,22 @@ import {
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { PlaidLink, LinkSuccess, LinkExit } from 'react-native-plaid-link-sdk';
+import { WebView } from 'react-native-webview';
+
+let PlaidLink: any;
+let LinkSuccess: any;
+let LinkExit: any;
+
+if (Platform.OS !== 'web') {
+  try {
+    const PlaidSDK = require('react-native-plaid-link-sdk');
+    PlaidLink = PlaidSDK.PlaidLink;
+    LinkSuccess = PlaidSDK.LinkSuccess;
+    LinkExit = PlaidSDK.LinkExit;
+  } catch (e) {
+    console.log('Plaid SDK not available for this platform');
+  }
+}
 
 type PlaidLinkModalProps = {
   visible: boolean;
@@ -27,6 +42,8 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [linkToken, setLinkToken] = useState<string | null>(null);
+  const [showWebView, setShowWebView] = useState(false);
+  const webViewRef = useRef<any>(null);
 
   const serverUrl = 'https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev';
 
@@ -68,17 +85,19 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
     }
   };
 
-  const handleLinkSuccess = (success: LinkSuccess) => {
+  const handleLinkSuccess = (success: any) => {
     console.log('Plaid Link Success:', success);
     onSuccess(success.publicToken, success.metadata);
+    setShowWebView(false);
   };
 
-  const handleLinkExit = (exit: LinkExit) => {
+  const handleLinkExit = (exit: any) => {
     console.log('Plaid Link Exit:', exit);
     if (exit.error) {
       setError(exit.error.errorMessage || 'Connection failed');
       Alert.alert('Connection Error', exit.error.errorMessage || 'Connection failed');
     }
+    setShowWebView(false);
   };
 
   const handleConnectAccount = () => {
@@ -87,8 +106,91 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
       return;
     }
 
-    // The PlaidLink component will handle opening the native flow
     setError(null);
+    
+    if (Platform.OS === 'web') {
+      setShowWebView(true);
+    }
+  };
+
+  const handleWebViewMessage = (event: any) => {
+    try {
+      const message = JSON.parse(event.nativeEvent.data);
+      console.log('WebView message:', message);
+
+      if (message.type === 'success') {
+        handleLinkSuccess({
+          publicToken: message.publicToken,
+          metadata: message.metadata,
+        });
+      } else if (message.type === 'exit') {
+        if (message.error) {
+          handleLinkExit({ error: message.error });
+        } else {
+          setShowWebView(false);
+        }
+      }
+    } catch (error) {
+      console.error('Error parsing WebView message:', error);
+    }
+  };
+
+  const getPlaidLinkHTML = () => {
+    return `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+          <style>
+            body {
+              margin: 0;
+              padding: 0;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              height: 100vh;
+              background-color: #f5f5f5;
+              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            }
+            #loading {
+              text-align: center;
+            }
+          </style>
+        </head>
+        <body>
+          <div id="loading">
+            <p>Loading Plaid Link...</p>
+          </div>
+          <script>
+            (function() {
+              const linkToken = ${JSON.stringify(linkToken)};
+              
+              const handler = Plaid.create({
+                token: linkToken,
+                onSuccess: function(public_token, metadata) {
+                  window.ReactNativeWebView.postMessage(JSON.stringify({
+                    type: 'success',
+                    publicToken: public_token,
+                    metadata: metadata
+                  }));
+                },
+                onExit: function(err, metadata) {
+                  window.ReactNativeWebView.postMessage(JSON.stringify({
+                    type: 'exit',
+                    error: err,
+                    metadata: metadata
+                  }));
+                }
+              });
+
+              handler.open();
+              document.getElementById('loading').style.display = 'none';
+            })();
+          </script>
+        </body>
+      </html>
+    `;
   };
 
   // Reset state when modal closes
@@ -99,6 +201,42 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
       setLoading(false);
     }
   }, [visible]);
+
+  if (showWebView && Platform.OS === 'web' && linkToken) {
+    return (
+      <Modal
+        visible={visible}
+        animationType="slide"
+        presentationStyle="fullScreen"
+        onRequestClose={() => {
+          setShowWebView(false);
+          onClose();
+        }}
+      >
+        <View style={[styles.container, { backgroundColor: theme.background }]}>
+          <View style={[styles.header, { borderBottomColor: theme.border }]}>
+            <Text style={[styles.title, { color: theme.foreground }]}>
+              Connect Your Bank Account
+            </Text>
+            <TouchableOpacity onPress={() => {
+              setShowWebView(false);
+              onClose();
+            }}>
+              <FontAwesome name="times" size={24} color={theme.foreground} />
+            </TouchableOpacity>
+          </View>
+          <WebView
+            ref={webViewRef}
+            source={{ html: getPlaidLinkHTML() }}
+            onMessage={handleWebViewMessage}
+            style={{ flex: 1 }}
+            javaScriptEnabled
+            domStorageEnabled
+          />
+        </View>
+      </Modal>
+    );
+  }
 
   return (
     <Modal
@@ -147,13 +285,7 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
               </Text>
             </View>
           ) : linkToken ? (
-            <PlaidLink
-              tokenConfig={{
-                token: linkToken,
-              }}
-              onSuccess={handleLinkSuccess}
-              onExit={handleLinkExit}
-            >
+            Platform.OS === 'web' ? (
               <TouchableOpacity 
                 style={[styles.connectButton, { backgroundColor: theme.primary }]}
                 onPress={handleConnectAccount}
@@ -163,7 +295,29 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
                   Connect Bank Account
                 </Text>
               </TouchableOpacity>
-            </PlaidLink>
+            ) : PlaidLink ? (
+              <PlaidLink
+                tokenConfig={{
+                  token: linkToken,
+                }}
+                onSuccess={handleLinkSuccess}
+                onExit={handleLinkExit}
+              >
+                <TouchableOpacity 
+                  style={[styles.connectButton, { backgroundColor: theme.primary }]}
+                  onPress={handleConnectAccount}
+                >
+                  <FontAwesome name="bank" size={16} color="#fff" />
+                  <Text style={styles.connectButtonText}>
+                    Connect Bank Account
+                  </Text>
+                </TouchableOpacity>
+              </PlaidLink>
+            ) : (
+              <Text style={[styles.errorText, { color: "hsl(0, 70%, 50%)" }]}>
+                Plaid Link not available on this platform
+              </Text>
+            )
           ) : (
             <TouchableOpacity 
               style={[styles.retryButton, { backgroundColor: theme.secondary }]}
