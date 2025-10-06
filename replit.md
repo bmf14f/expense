@@ -170,6 +170,14 @@ Preferred communication style: Simple, everyday language.
 
 ## Recent Changes (October 2025)
 
+### Plaid Integration URL Fix (October 6, 2025)
+- **Fixed infinite loading issue**: Replaced all hardcoded URLs with dynamic environment-based detection
+- **Backend URL Detection**: Updated `server/combined-server.js` to use `REPLIT_DEV_DOMAIN` environment variable (matches frontend)
+- **Frontend URL Configuration**: Added `API_BASE_URL` to `app.config.js` for consistent backend URL access across platforms
+- **Security Enhancement**: Implemented restrictive CORS policy with dynamic allowlist (replaced insecure `origin: true`)
+- **Improved Error Handling**: Added detailed logging and error messages in PlaidLinkModal to surface actual Plaid errors
+- **URLs Now Match**: Both frontend and backend use `https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev`
+
 ### Production Plaid Integration
 - Replaced mock Plaid implementation with real API integration
 - Implemented secure server-side token handling (access tokens never exposed to client)
@@ -180,18 +188,25 @@ Preferred communication style: Simple, everyday language.
 
 ## Known Issues & Recommendations
 
-1. **Plaid Credentials**: Current credentials returning `INVALID_API_KEYS` error
-   - Verify production credentials are valid
-   - Check client_id and secret are complete and correct
-   - Ensure environment (production/sandbox) matches credentials
+1. **Plaid OAuth Redirect URI Configuration** (REQUIRED - Blocking Plaid Connection)
+   - **Issue**: Plaid returns 400 error: "OAuth redirect URI must be configured in the developer dashboard"
+   - **Action Required**: Add the following redirect URI to your Plaid dashboard:
+     - `https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev/plaid-return`
+   - **Steps**:
+     1. Log in to [Plaid Dashboard](https://dashboard.plaid.com/)
+     2. Navigate to Team Settings → API → Allowed redirect URIs
+     3. Add the URL above
+     4. Save changes
+   - **Note**: This is the final step needed for Plaid connection to work
 
 2. **Access Token Persistence**: Tokens stored in-memory (lost on server restart)
    - Recommend implementing durable storage (database) for production
    - Current Map-based storage is for development only
 
-3. **Mobile Backend URL**: Currently hardcoded in PlaidLinkModal
-   - Recommend externalizing via environment variable or config
-   - Allows updates without code changes
+3. **Dynamic URL Management**: URLs now automatically detected from environment
+   - Server and frontend both use `REPLIT_DEV_DOMAIN` for consistency
+   - No manual URL updates needed when Replit domain changes
+   - CORS policy dynamically allows appropriate origins only
 
 ## Development Notes
 
