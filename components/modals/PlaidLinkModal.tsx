@@ -146,6 +146,22 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
   };
 
   const getPlaidLinkHTML = () => {
+    if (!linkToken) {
+      return `
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          </head>
+          <body>
+            <div style="text-align: center; padding: 20px;">
+              <p>Error: No link token available</p>
+            </div>
+          </body>
+        </html>
+      `;
+    }
+
     return `
       <!DOCTYPE html>
       <html>
@@ -174,8 +190,16 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
           </div>
           <script>
             (function() {
-              const linkToken = ${JSON.stringify(linkToken)};
+              const linkToken = "${linkToken}";
               
+              if (!linkToken || linkToken === "null" || linkToken === "undefined") {
+                window.ReactNativeWebView.postMessage(JSON.stringify({
+                  type: 'exit',
+                  error: { error_message: 'Invalid link token' }
+                }));
+                return;
+              }
+
               const handler = Plaid.create({
                 token: linkToken,
                 onSuccess: function(public_token, metadata) {
