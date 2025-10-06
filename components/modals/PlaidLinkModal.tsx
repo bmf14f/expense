@@ -26,12 +26,21 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
   const [error, setError] = useState<string | null>(null);
   const [linkToken, setLinkToken] = useState<string | null>(null);
   
-  // Get dynamic server URL for Replit
+  // Get dynamic server URL for Replit - works for both web and mobile
   const getServerUrl = () => {
-    if (typeof window !== 'undefined') {
+    // For web, use window.location.origin
+    if (typeof window !== 'undefined' && window.location) {
       return window.location.origin;
     }
-    return 'http://localhost:5000';
+    
+    // For React Native/Expo, use the Replit server URL
+    // This matches your server's BASE_URL logic
+    if (process.env.REPLIT_DEV_DOMAIN) {
+      return `https://${process.env.REPLIT_DEV_DOMAIN}`;
+    }
+    
+    // Fallback - you should update this with your actual Replit URL
+    return 'https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev';
   };
   const serverUrl = getServerUrl();
 
