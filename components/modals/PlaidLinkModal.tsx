@@ -59,25 +59,29 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
 
   // Check for return from mobile Plaid navigation
   useEffect(() => {
-    if (visible && typeof window !== 'undefined') {
-      const plaidResult = sessionStorage.getItem('plaidSuccess');
-      if (plaidResult) {
-        try {
-          const result = JSON.parse(plaidResult);
-          sessionStorage.removeItem('plaidSuccess');
-          sessionStorage.removeItem('plaidReturnData');
-          
-          if (result.success) {
-            // Simulate the success callback with the account data
-            onSuccess('mobile_success', result.accounts);
-            onClose();
-          } else {
-            setError(result.error);
-            Alert.alert('Connection Error', result.error);
+    if (visible && Platform.OS === 'web' && typeof window !== 'undefined' && window.sessionStorage) {
+      try {
+        const plaidResult = sessionStorage.getItem('plaidSuccess');
+        if (plaidResult) {
+          try {
+            const result = JSON.parse(plaidResult);
+            sessionStorage.removeItem('plaidSuccess');
+            sessionStorage.removeItem('plaidReturnData');
+            
+            if (result.success) {
+              // Simulate the success callback with the account data
+              onSuccess('mobile_success', result.accounts);
+              onClose();
+            } else {
+              setError(result.error);
+              Alert.alert('Connection Error', result.error);
+            }
+          } catch (e) {
+            console.error('Error parsing Plaid result:', e);
           }
-        } catch (e) {
-          console.error('Error parsing Plaid result:', e);
         }
+      } catch (e) {
+        console.error('SessionStorage not available:', e);
       }
     }
   }, [visible, onSuccess, onClose]);
@@ -93,11 +97,17 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
       
       if (isMobile) {
         // Store current page info for return navigation
-        sessionStorage.setItem('plaidReturnData', JSON.stringify({
-          returnUrl: window.location.href,
-          userId,
-          accountType
-        }));
+        try {
+          if (window.sessionStorage) {
+            sessionStorage.setItem('plaidReturnData', JSON.stringify({
+              returnUrl: window.location.href,
+              userId,
+              accountType
+            }));
+          }
+        } catch (e) {
+          console.warn('SessionStorage not available, proceeding without state storage');
+        }
         
         // Navigate directly to Plaid page
         window.location.href = plaidLinkUrl;
@@ -131,12 +141,18 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
       const plaidLinkUrl = `${serverUrl}/api/plaid/link?userId=${userId}${accountType ? `&accountType=${accountType}` : ''}`;
       
       // Store return data
-      if (typeof window !== 'undefined' && window.sessionStorage) {
-        sessionStorage.setItem('plaidReturnData', JSON.stringify({
-          returnUrl: window.location.href,
-          userId,
-          accountType
-        }));
+      if (typeof window !== 'undefined') {
+        try {
+          if (window.sessionStorage) {
+            sessionStorage.setItem('plaidReturnData', JSON.stringify({
+              returnUrl: window.location.href,
+              userId,
+              accountType
+            }));
+          }
+        } catch (e) {
+          console.warn('SessionStorage not available, proceeding without state storage');
+        }
       }
       
       // Navigate directly
