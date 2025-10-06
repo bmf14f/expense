@@ -10,6 +10,7 @@ import {
   Alert,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { mockUser, mockCategories, mockBankAccounts } from '@/constants/mockData';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import AddCategoryModal from '@/components/modals/AddCategoryModal';
@@ -18,10 +19,28 @@ import SyncProgressModal from '@/components/modals/SyncProgressModal';
 
 export default function SettingsPage() {
   const { theme, isDark, toggleTheme } = useTheme();
+  const { signOut, user } = useAuth();
   const [monthlyIncome, setMonthlyIncome] = useState(mockUser.monthlyIncome.toString());
   const [isAddCategoryModalOpen, setIsAddCategoryModalOpen] = useState(false);
   const [isPlaidLinkModalOpen, setIsPlaidLinkModalOpen] = useState(false);
   const [isSyncProgressModalOpen, setIsSyncProgressModalOpen] = useState(false);
+
+  const handleSignOut = async () => {
+    Alert.alert(
+      'Sign Out',
+      'Are you sure you want to sign out?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { 
+          text: 'Sign Out', 
+          style: 'destructive',
+          onPress: async () => {
+            await signOut();
+          }
+        }
+      ]
+    );
+  };
 
   const getInitials = (firstName: string, lastName: string) => {
     return `${firstName[0]}${lastName[0]}`.toUpperCase();
@@ -53,7 +72,7 @@ export default function SettingsPage() {
             </Text>
           </View>
         </View>
-        <TouchableOpacity style={[styles.signOutButton, { borderColor: theme.border }]}>
+        <TouchableOpacity style={[styles.signOutButton, { borderColor: theme.border }]} onPress={handleSignOut}>
           <Text style={[styles.signOutText, { color: 'hsl(0, 70%, 50%)' }]}>Sign Out</Text>
         </TouchableOpacity>
       </View>
