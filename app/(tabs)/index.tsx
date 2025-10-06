@@ -195,8 +195,6 @@ export default function Dashboard() {
               description: expenseData.description,
               date: expenseData.date.toISOString(),
               exclude_from_budget: expenseData.excludeFromBudget || false,
-              is_from_plaid: false,
-              plaid_transaction_id: null,
             });
             
             Alert.alert('Success', 'Expense added successfully!');

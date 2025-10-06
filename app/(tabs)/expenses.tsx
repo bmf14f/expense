@@ -15,8 +15,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useData } from '@/contexts/DataContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import AddExpenseModal from '@/components/modals/AddExpenseModal';
-import BatchCategorizationModal from '@/components/modals/BatchCategorizationModal';
-import SyncProgressModal from '@/components/modals/SyncProgressModal';
 import {
   Category,
   Expense,
@@ -31,8 +29,6 @@ export default function ExpensesPage() {
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedPeriod, setSelectedPeriod] = useState('This Month');
   const [isAddExpenseModalOpen, setIsAddExpenseModalOpen] = useState(false);
-  const [isBatchCategorizationModalOpen, setIsBatchCategorizationModalOpen] = useState(false);
-  const [isSyncProgressModalOpen, setIsSyncProgressModalOpen] = useState(false);
 
   const handleDeleteExpense = async (expenseId: string) => {
     Alert.alert(
@@ -204,8 +200,6 @@ export default function ExpensesPage() {
               description: expenseData.description,
               date: expenseData.date.toISOString(),
               exclude_from_budget: expenseData.excludeFromBudget || false,
-              is_from_plaid: false,
-              plaid_transaction_id: null,
             });
             
             Alert.alert('Success', 'Expense added successfully!');
@@ -215,22 +209,6 @@ export default function ExpensesPage() {
             Alert.alert('Error', 'Failed to add expense. Please try again.');
           }
         }}
-      />
-
-      <BatchCategorizationModal
-        visible={isBatchCategorizationModalOpen}
-        onClose={() => setIsBatchCategorizationModalOpen(false)}
-        onConfirm={() => {
-          Alert.alert('Success', 'Categories updated successfully!');
-          setIsBatchCategorizationModalOpen(false);
-        }}
-        matchingTransactions={[]}
-        category="Food"
-      />
-
-      <SyncProgressModal
-        visible={isSyncProgressModalOpen}
-        onClose={() => setIsSyncProgressModalOpen(false)}
       />
     </View>
   );
