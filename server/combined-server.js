@@ -60,6 +60,7 @@ app.post('/api/create_link_token', async (req, res) => {
       products: products,
       country_codes: ['US'],
       language: 'en',
+      redirect_uri: 'https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev/plaid-return',
     };
 
     const createTokenResponse = await client.linkTokenCreate(configs);
