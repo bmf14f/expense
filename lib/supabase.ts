@@ -4,22 +4,22 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-// Get environment variables with proper fallback logic
+// Get environment variables with proper fallback logic for Replit
 const getEnvVar = (key: string): string => {
-  // For web platform, check process.env first
-  if (Platform.OS === 'web' && typeof process !== 'undefined' && process.env && process.env[key]) {
+  // For Replit environment - check process.env first (works in both web and native)
+  if (typeof process !== 'undefined' && process.env && process.env[key]) {
     return process.env[key];
   }
   
-  // Try Constants for native platforms
+  // Try Constants for Expo
   const extra = Constants.expoConfig?.extra ?? Constants.easConfig?.extra ?? Constants.manifest2?.extra ?? Constants.manifest?.extra;
   if (extra && extra[key]) {
     return extra[key];
   }
   
-  // Try direct access to process.env as fallback
-  if (typeof process !== 'undefined' && process.env && process.env[key]) {
-    return process.env[key];
+  // Try direct window access for web
+  if (typeof window !== 'undefined' && (window as any).ENV && (window as any).ENV[key]) {
+    return (window as any).ENV[key];
   }
   
   return '';
@@ -70,9 +70,17 @@ const webStorage = {
   },
 };
 
+// Only create Supabase client if we have valid credentials
+if (!supabaseUrl || !supabaseAnonKey) {
+  console.error('❌ CRITICAL: Supabase not configured properly!');
+  console.error('Please add these to your Replit Secrets:');
+  console.error('- SUPABASE_URL_EXPENSE');
+  console.error('- SUPABASE_ANON_KEY_EXPENSE');
+}
+
 export const supabase = createClient(
-  supabaseUrl || 'https://placeholder.supabase.co', 
-  supabaseAnonKey || 'placeholder-key', 
+  supabaseUrl || 'https://missing-url.supabase.co', 
+  supabaseAnonKey || 'missing-key', 
   {
     auth: {
       storage: Platform.OS === 'web' ? webStorage : AsyncStorage,
