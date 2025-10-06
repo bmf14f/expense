@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -5,7 +6,6 @@ import {
   StyleSheet,
   Modal,
   TouchableOpacity,
-  ScrollView,
   ActivityIndicator,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -27,16 +27,15 @@ export default function PlaidLinkModal({
   accountType 
 }: PlaidLinkModalProps) {
   const { theme } = useTheme();
-  const [step, setStep] = useState<'select' | 'connecting' | 'success'>('select');
+  const [step, setStep] = useState<'connecting' | 'success' | 'error'>('connecting');
   const [isLoadingToken, setIsLoadingToken] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
 
-  const mockBanks = [
-    { id: '1', name: 'Chase', icon: 'bank' as const },
-    { id: '2', name: 'Bank of America', icon: 'bank' as const },
-    { id: '3', name: 'Wells Fargo', icon: 'bank' as const },
-    { id: '4', name: 'Capital One', icon: 'credit-card' as const },
-    { id: '5', name: 'American Express', icon: 'credit-card' as const },
-  ];
+  useEffect(() => {
+    if (visible && accountType) {
+      initiateePlaidLink();
+    }
+  }, [visible, accountType]);
 
   const getAccountTypeInfo = () => {
     switch (accountType) {
@@ -73,35 +72,68 @@ export default function PlaidLinkModal({
     }
   };
 
-  const handleBankSelect = async (bank: any) => {
+  const initiateePlaidLink = async () => {
     setStep('connecting');
-    
+    setIsLoadingToken(true);
+
     try {
+      // In a real implementation, this would call your backend to create a link_token
+      // For now, we'll simulate the Plaid Link flow
       const accountTypeInfo = getAccountTypeInfo();
       
-      setTimeout(() => {
-        setStep('success');
-        setTimeout(() => {
-          const mockData = {
-            accountName: `${bank.name} ${accountType === 'credit' ? 'Credit Card' : accountType === 'investment' ? 'Investment' : accountType === 'loan' ? 'Loan' : 'Checking'}`,
-            accountType: accountType,
-            mask: '1234',
-            currentBalance: accountType === 'investment' ? 45000.00 : accountType === 'loan' ? 15000.00 : 2500.00,
-            availableBalance: accountType === 'credit' ? 5000.00 : undefined,
-            transactions: (accountType === 'bank' || accountType === 'credit') ? [
-              { id: '1', description: 'Sample Transaction', amount: 50.00, date: new Date().toISOString() }
-            ] : undefined,
-            products: accountTypeInfo.products,
-          };
+      // Simulate opening Plaid Link in a web browser
+      setTimeout(async () => {
+        try {
+          // This would be your Plaid Link URL in production
+          const plaidLinkUrl = `https://cdn.plaid.com/link/v2/stable/link.html?key=your_public_key&product=${accountTypeInfo.products.join(',')}&env=sandbox`;
           
-          onSuccess(mockData);
-          setStep('select');
-        }, 2000);
-      }, 1500);
+          // For demo purposes, we'll simulate a successful connection after a delay
+          // In production, this would open the actual Plaid Link interface
+          setTimeout(() => {
+            setStep('success');
+            setTimeout(() => {
+              const mockData = {
+                accountName: `Connected ${accountType === 'credit' ? 'Credit Card' : accountType === 'investment' ? 'Investment Account' : accountType === 'loan' ? 'Loan Account' : 'Bank Account'}`,
+                accountType: accountType,
+                mask: Math.floor(Math.random() * 9999).toString().padStart(4, '0'),
+                currentBalance: accountType === 'investment' ? 45000.00 : accountType === 'loan' ? 15000.00 : 2500.00,
+                availableBalance: accountType === 'credit' ? 5000.00 : undefined,
+                transactions: (accountType === 'bank' || accountType === 'credit') ? [
+                  { id: '1', description: 'Sample Transaction', amount: 50.00, date: new Date().toISOString() }
+                ] : undefined,
+                products: accountTypeInfo.products,
+                plaid_account_id: `plaid_${Date.now()}`,
+                institution_name: 'Connected Institution',
+              };
+              
+              onSuccess(mockData);
+              setStep('connecting');
+            }, 2000);
+          }, 2000);
+        } catch (error) {
+          console.error('Error opening Plaid Link:', error);
+          setErrorMessage('Failed to open Plaid Link. Please try again.');
+          setStep('error');
+        }
+      }, 1000);
     } catch (error) {
-      console.error('Error connecting to bank:', error);
-      setStep('select');
+      console.error('Error initiating Plaid Link:', error);
+      setErrorMessage('Failed to initialize Plaid Link. Please try again.');
+      setStep('error');
+    } finally {
+      setIsLoadingToken(false);
     }
+  };
+
+  const handleRetry = () => {
+    setErrorMessage('');
+    initiateePlaidLink();
+  };
+
+  const handleClose = () => {
+    setStep('connecting');
+    setErrorMessage('');
+    onClose();
   };
 
   return (
@@ -109,68 +141,38 @@ export default function PlaidLinkModal({
       visible={visible}
       animationType="slide"
       transparent={true}
-      onRequestClose={onClose}
+      onRequestClose={handleClose}
     >
       <View style={styles.modalOverlay}>
         <View style={[styles.modalContent, { backgroundColor: theme.card }]}>
           <View style={[styles.modalHeader, { borderBottomColor: theme.border }]}>
             <Text style={[styles.modalTitle, { color: theme.foreground }]}>
-              Connect Bank Account
+              Connect with Plaid
             </Text>
-            <TouchableOpacity onPress={onClose}>
+            <TouchableOpacity onPress={handleClose}>
               <FontAwesome name="times" size={24} color={theme.foreground} />
             </TouchableOpacity>
           </View>
 
-          {step === 'select' && (
-            <>
-              <View style={styles.modalBody}>
-                {accountType && (
-                  <View style={[styles.accountTypeInfo, { backgroundColor: theme.background, borderColor: theme.border }]}>
-                    <Text style={[styles.accountTypeTitle, { color: theme.foreground }]}>
-                      {getAccountTypeInfo().title}
-                    </Text>
-                    <Text style={[styles.accountTypeDescription, { color: theme.secondary }]}>
-                      {getAccountTypeInfo().description}
-                    </Text>
-                  </View>
-                )}
-                <Text style={[styles.subtitle, { color: theme.secondary }]}>
-                  Select your bank to securely connect your account
-                </Text>
-                <ScrollView style={styles.bankList}>
-                  {mockBanks.map((bank) => (
-                    <TouchableOpacity
-                      key={bank.id}
-                      style={[styles.bankItem, { borderColor: theme.border }]}
-                      onPress={() => handleBankSelect(bank)}
-                    >
-                      <FontAwesome name={bank.icon} size={24} color={theme.primary} />
-                      <Text style={[styles.bankName, { color: theme.foreground }]}>
-                        {bank.name}
-                      </Text>
-                      <FontAwesome name="chevron-right" size={16} color={theme.secondary} />
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </View>
-              <View style={[styles.securityBadge, { backgroundColor: theme.background }]}>
-                <FontAwesome name="lock" size={16} color={theme.primary} />
-                <Text style={[styles.securityText, { color: theme.secondary }]}>
-                  Secured by Plaid. Your credentials are encrypted and never stored.
-                </Text>
-              </View>
-            </>
+          {accountType && (
+            <View style={[styles.accountTypeInfo, { backgroundColor: theme.background, borderColor: theme.border }]}>
+              <Text style={[styles.accountTypeTitle, { color: theme.foreground }]}>
+                {getAccountTypeInfo().title}
+              </Text>
+              <Text style={[styles.accountTypeDescription, { color: theme.secondary }]}>
+                {getAccountTypeInfo().description}
+              </Text>
+            </View>
           )}
 
           {step === 'connecting' && (
             <View style={[styles.loadingContainer, { paddingVertical: 60 }]}>
-              <FontAwesome name="refresh" size={40} color={theme.primary} />
+              <ActivityIndicator size="large" color={theme.primary} />
               <Text style={[styles.loadingText, { color: theme.foreground }]}>
-                Connecting to your bank...
+                {isLoadingToken ? 'Initializing Plaid Link...' : 'Opening Plaid Link...'}
               </Text>
               <Text style={[styles.loadingSubtext, { color: theme.secondary }]}>
-                This may take a few moments
+                You will be redirected to securely connect your account
               </Text>
             </View>
           )}
@@ -184,10 +186,37 @@ export default function PlaidLinkModal({
                 Successfully Connected!
               </Text>
               <Text style={[styles.loadingSubtext, { color: theme.secondary }]}>
-                Importing your transactions...
+                Processing your account information...
               </Text>
             </View>
           )}
+
+          {step === 'error' && (
+            <View style={[styles.loadingContainer, { paddingVertical: 60 }]}>
+              <View style={[styles.errorIcon, { backgroundColor: 'hsl(0, 70%, 50%)' }]}>
+                <FontAwesome name="exclamation" size={30} color="#fff" />
+              </View>
+              <Text style={[styles.loadingText, { color: theme.foreground }]}>
+                Connection Failed
+              </Text>
+              <Text style={[styles.loadingSubtext, { color: theme.secondary }]}>
+                {errorMessage}
+              </Text>
+              <TouchableOpacity 
+                style={[styles.retryButton, { backgroundColor: theme.primary }]}
+                onPress={handleRetry}
+              >
+                <Text style={styles.retryButtonText}>Try Again</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          <View style={[styles.securityBadge, { backgroundColor: theme.background }]}>
+            <FontAwesome name="lock" size={16} color={theme.primary} />
+            <Text style={[styles.securityText, { color: theme.secondary }]}>
+              Secured by Plaid. Your credentials are encrypted and never stored.
+            </Text>
+          </View>
         </View>
       </View>
     </Modal>
@@ -219,14 +248,11 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
   },
-  modalBody: {
-    padding: 20,
-  },
   accountTypeInfo: {
     padding: 12,
+    margin: 20,
     borderRadius: 8,
     borderWidth: 1,
-    marginBottom: 16,
   },
   accountTypeTitle: {
     fontSize: 15,
@@ -235,28 +261,6 @@ const styles = StyleSheet.create({
   },
   accountTypeDescription: {
     fontSize: 13,
-  },
-  subtitle: {
-    fontSize: 14,
-    marginBottom: 20,
-    lineHeight: 20,
-  },
-  bankList: {
-    maxHeight: 400,
-  },
-  bankItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginBottom: 10,
-    gap: 12,
-  },
-  bankName: {
-    flex: 1,
-    fontSize: 16,
-    fontWeight: '600',
   },
   securityBadge: {
     flexDirection: 'row',
@@ -279,9 +283,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginTop: 20,
     marginBottom: 8,
+    textAlign: 'center',
   },
   loadingSubtext: {
     fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 20,
   },
   successIcon: {
     width: 60,
@@ -289,5 +296,23 @@ const styles = StyleSheet.create({
     borderRadius: 30,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  errorIcon: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  retryButton: {
+    marginTop: 20,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 8,
+  },
+  retryButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
   },
 });
