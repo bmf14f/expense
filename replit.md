@@ -2,7 +2,7 @@
 
 ## Overview
 
-This is a React Native expense tracking application built with Expo and TypeScript. The app allows users to manage personal expenses, view spending insights, and connect bank accounts through Plaid integration. It features a tab-based navigation system with Dashboard, Expenses, Insights, and Settings screens, supporting both light and dark themes.
+This is a React Native expense tracking application built with Expo and TypeScript. The app allows users to manage personal expenses, view spending insights, and connect bank accounts through **production Plaid API integration**. It features a tab-based navigation system with Dashboard, Expenses, Insights, and Settings screens, supporting both light and dark themes.
 
 ## User Preferences
 
@@ -29,9 +29,10 @@ Preferred communication style: Simple, everyday language.
 - AsyncStorage for persistent data storage
 
 **Component Architecture**:
-- Modular modal components for user interactions (AddExpenseModal, PlaidLinkModal, etc.)
+- Modular modal components for user interactions (AddExpenseModal, PlaidLinkModal, AccountTypeSelectionModal)
 - Reusable themed components (Text, View) that automatically adapt to current theme
 - Icon system using FontAwesome and Expo vector icons
+- Hybrid Plaid Link implementation for cross-platform support
 
 **Navigation Structure**:
 - File-based routing with Expo Router
@@ -52,16 +53,59 @@ Preferred communication style: Simple, everyday language.
 - Categories: Name, color (HSL), default/custom flag
 - Bank Accounts: Account details for Plaid-connected institutions
 
+### Backend Architecture
+
+**Combined Server Setup** (Port 5000)
+- **Reason**: Only port 5000 is externally accessible in Replit environment (all other ports are firewalled)
+- **Implementation**: Express server (`server/combined-server.js`) that:
+  1. Serves Plaid API endpoints on `/api/*`
+  2. Proxies all other requests to Expo Metro bundler (port 8081)
+  3. Uses `http-proxy-middleware` for seamless proxying
+
+**Server Components**:
+1. **Plaid API Endpoints**:
+   - `POST /api/create_link_token` - Creates Plaid Link token for account selection
+   - `POST /api/exchange_public_token` - Exchanges public token for access token (stored server-side)
+   - `POST /api/get_account_data` - Fetches account data using stored access token
+
+2. **Expo Metro Proxy**:
+   - All non-API requests forwarded to `http://localhost:8081`
+   - WebSocket support enabled for hot reloading
+   - CORS configured for cross-origin requests
+
+**Security Architecture**:
+- Access tokens stored server-side only (in-memory Map for development)
+- Client receives opaque `itemId` identifier instead of access token
+- All account data fetching done server-side using stored tokens
+- Plaid credentials managed via environment secrets
+
 ### External Dependencies
 
 **Third-Party Services**:
 
-1. **Plaid Integration** (Planned/Mocked)
-   - Bank account connection for automatic transaction import
-   - Transaction syncing with date range selection
-   - Mock implementation currently in place with simulated connection flow
+1. **Plaid Integration** (Production)
+   - **Implementation**: Hybrid approach for cross-platform compatibility
+     - **Web**: Uses `react-plaid-link` hook (usePlaidLink)
+     - **Mobile (iOS/Android)**: Uses `react-native-webview` with embedded Plaid Link HTML
+   - **Account Types Supported**:
+     - Bank Account: Auth + Transactions products → balances + transactions
+     - Credit Card: Auth + Transactions products → balances + transactions  
+     - Investment Account: Investments product → holdings + securities + balances
+     - Loan Account: Liabilities product → liabilities + balances
+   - **Flow**:
+     1. User selects account type in AccountTypeSelectionModal
+     2. Backend creates link token with appropriate Plaid products
+     3. PlaidLinkModal opens (web hook or WebView on mobile)
+     4. User connects account, returns public token
+     5. Backend exchanges public token for access token (stored server-side)
+     6. Backend fetches account data using access token
+     7. Client receives formatted data with itemId (not access token)
+   - **Environment Variables**:
+     - `PLAID_CLIENT_ID`: Plaid client identifier
+     - `PLAID_SECRET`: Plaid API secret
+     - `PLAID_ENV`: Environment (sandbox/development/production)
 
-2. **OpenAI/X.AI Integration**
+2. **X.AI Integration**
    - AI-powered spending insights generation (`utils/aiInsights.ts`)
    - Uses X.AI API endpoint (https://api.x.ai/v1)
    - Requires `XAI_API_KEY` environment variable
@@ -74,9 +118,13 @@ Preferred communication style: Simple, everyday language.
 - **React Navigation**: Native navigation primitives
 - **React Native Chart Kit**: Data visualization (pie charts, bar charts)
 - **React Native SVG**: SVG rendering for charts
+- **React Native WebView**: WebView component for mobile Plaid Link
+- **React Plaid Link**: Web-based Plaid Link integration
 - **React Native Gesture Handler & Reanimated**: Touch interactions and animations
 - **AsyncStorage**: Local data persistence
 - **Radix UI**: Dialog/modal primitives (for web compatibility)
+- **Plaid Node SDK**: Server-side Plaid API integration
+- **http-proxy-middleware**: Proxy requests from Combined Server to Expo Metro
 
 **UI/Visualization**:
 - Chart rendering using react-native-chart-kit with react-native-svg
@@ -98,3 +146,56 @@ Preferred communication style: Simple, everyday language.
 - React 19 with concurrent features
 - Reanimated for performant animations
 - Edge-to-edge display on Android
+
+## Deployment Architecture
+
+### Workflows
+
+1. **Combined Server** (Port 5000)
+   - Command: `node server/combined-server.js`
+   - Serves Plaid API endpoints and proxies to Expo Metro
+   - Externally accessible on port 5000 (only non-firewalled port)
+
+2. **Expo Metro** (Port 8081)
+   - Command: `npx expo start --tunnel --port 8081`
+   - Metro bundler for React Native
+   - Internal only, accessed via Combined Server proxy
+   - Tunnel enabled for mobile device access via QR code
+
+### URL Configuration
+
+- **Web Platform**: Uses `window.location.origin` (automatically port 5000)
+- **Mobile Platform**: Hardcoded Replit domain on port 5000 in `PlaidLinkModal.tsx`
+- **Backend API**: All requests go to port 5000 (Combined Server)
+
+## Recent Changes (October 2025)
+
+### Production Plaid Integration
+- Replaced mock Plaid implementation with real API integration
+- Implemented secure server-side token handling (access tokens never exposed to client)
+- Created hybrid Plaid Link solution for web and mobile platforms
+- Added support for 4 account types with appropriate Plaid products and data retrieval
+- Built combined server architecture to work with Replit's port restrictions
+- Configured workflows for optimal development experience with tunneling support
+
+## Known Issues & Recommendations
+
+1. **Plaid Credentials**: Current credentials returning `INVALID_API_KEYS` error
+   - Verify production credentials are valid
+   - Check client_id and secret are complete and correct
+   - Ensure environment (production/sandbox) matches credentials
+
+2. **Access Token Persistence**: Tokens stored in-memory (lost on server restart)
+   - Recommend implementing durable storage (database) for production
+   - Current Map-based storage is for development only
+
+3. **Mobile Backend URL**: Currently hardcoded in PlaidLinkModal
+   - Recommend externalizing via environment variable or config
+   - Allows updates without code changes
+
+## Development Notes
+
+- App supports web preview at port 5000 (accessible via webview)
+- Mobile testing available via Expo Go QR code scanning
+- All Plaid API requests must go through port 5000 due to firewall restrictions
+- WebView implementation handles Plaid Link for iOS/Android natively
