@@ -57,7 +57,7 @@ app.post('/api/create_link_token', async (req, res) => {
       },
       client_name: 'Expense Tracker',
       products: products,
-      country_codes: [CountryCodes.Us],
+      country_codes: ['US'],
       language: 'en',
     };
 
