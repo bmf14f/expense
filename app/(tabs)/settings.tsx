@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,22 +9,97 @@ import {
   TextInput,
   Image,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { mockUser, mockCategories, mockBankAccounts } from '@/constants/mockData';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import AddCategoryModal from '@/components/modals/AddCategoryModal';
 import PlaidLinkModal from '@/components/modals/PlaidLinkModal';
 import SyncProgressModal from '@/components/modals/SyncProgressModal';
+import {
+  getProfile,
+  updateProfile,
+  getCategories,
+  getBankAccounts,
+  createCategory,
+  createDefaultCategories,
+  Profile,
+  Category,
+  BankAccount,
+} from '@/lib/database';
 
 export default function SettingsPage() {
   const { theme, isDark, toggleTheme } = useTheme();
   const { signOut, user } = useAuth();
-  const [monthlyIncome, setMonthlyIncome] = useState(mockUser.monthlyIncome.toString());
+  
+  const [loading, setLoading] = useState(true);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
+  
+  const [monthlyIncome, setMonthlyIncome] = useState('');
   const [isAddCategoryModalOpen, setIsAddCategoryModalOpen] = useState(false);
   const [isPlaidLinkModalOpen, setIsPlaidLinkModalOpen] = useState(false);
   const [isSyncProgressModalOpen, setIsSyncProgressModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      loadData();
+    }
+  }, [user]);
+
+  const loadData = async () => {
+    if (!user) return;
+    
+    setLoading(true);
+    try {
+      const [profileData, categoriesData, bankAccountsData] = await Promise.all([
+        getProfile(user.id),
+        getCategories(user.id),
+        getBankAccounts(user.id),
+      ]);
+
+      setProfile(profileData);
+      setCategories(categoriesData);
+      setBankAccounts(bankAccountsData);
+      
+      if (profileData) {
+        setMonthlyIncome(profileData.monthly_income.toString());
+      }
+
+      // Create default categories if none exist
+      if (categoriesData.length === 0) {
+        await createDefaultCategories(user.id);
+        const newCategories = await getCategories(user.id);
+        setCategories(newCategories);
+      }
+    } catch (error) {
+      console.error('Error loading data:', error);
+      Alert.alert('Error', 'Failed to load data. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUpdateIncome = async () => {
+    if (!user || !profile) return;
+
+    const income = parseFloat(monthlyIncome);
+    if (isNaN(income) || income < 0) {
+      Alert.alert('Error', 'Please enter a valid income amount.');
+      return;
+    }
+
+    try {
+      await updateProfile(user.id, { monthly_income: income });
+      setProfile({ ...profile, monthly_income: income });
+      Alert.alert('Success', 'Monthly income updated successfully!');
+    } catch (error) {
+      console.error('Error updating income:', error);
+      Alert.alert('Error', 'Failed to update income. Please try again.');
+    }
+  };
 
   const handleSignOut = async () => {
     Alert.alert(
@@ -42,9 +118,29 @@ export default function SettingsPage() {
     );
   };
 
-  const getInitials = (firstName: string, lastName: string) => {
-    return `${firstName[0]}${lastName[0]}`.toUpperCase();
+  const getInitials = (fullName: string) => {
+    if (!fullName) return 'U';
+    const names = fullName.split(' ');
+    if (names.length === 1) return names[0][0].toUpperCase();
+    return `${names[0][0]}${names[names.length - 1][0]}`.toUpperCase();
   };
+
+  if (loading) {
+    return (
+      <View style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color={theme.primary} />
+        <Text style={[styles.loadingText, { color: theme.foreground }]}>Loading...</Text>
+      </View>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <View style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center' }]}>
+        <Text style={[styles.errorText, { color: theme.foreground }]}>Failed to load profile data</Text>
+      </View>
+    );
+  }
 
   return (
     <ScrollView
@@ -55,20 +151,16 @@ export default function SettingsPage() {
         <Text style={[styles.cardTitle, { color: theme.foreground }]}>Profile</Text>
         <View style={styles.profileSection}>
           <View style={[styles.profileAvatar, { backgroundColor: theme.primary }]}>
-            {mockUser.profileImageUrl ? (
-              <Image source={{ uri: mockUser.profileImageUrl }} style={styles.profileImage} />
-            ) : (
-              <Text style={styles.profileInitials}>
-                {getInitials(mockUser.firstName, mockUser.lastName)}
-              </Text>
-            )}
+            <Text style={styles.profileInitials}>
+              {getInitials(profile.full_name || '')}
+            </Text>
           </View>
           <View style={styles.profileInfo}>
             <Text style={[styles.profileName, { color: theme.foreground }]}>
-              {mockUser.firstName} {mockUser.lastName}
+              {profile.full_name || 'User'}
             </Text>
             <Text style={[styles.profileEmail, { color: theme.secondary }]}>
-              {mockUser.email}
+              {profile.email}
             </Text>
           </View>
         </View>
@@ -93,7 +185,10 @@ export default function SettingsPage() {
             placeholderTextColor={theme.secondary}
           />
         </View>
-        <TouchableOpacity style={[styles.updateButton, { backgroundColor: theme.primary }]}>
+        <TouchableOpacity 
+          style={[styles.updateButton, { backgroundColor: theme.primary }]}
+          onPress={handleUpdateIncome}
+        >
           <Text style={styles.updateButtonText}>Update Income</Text>
         </TouchableOpacity>
       </View>
@@ -119,33 +214,39 @@ export default function SettingsPage() {
         <Text style={[styles.description, { color: theme.secondary }]}>
           Manage your connected bank accounts and sync transactions
         </Text>
-        {mockBankAccounts.map((account) => (
-          <View key={account.id} style={[styles.accountCard, { borderColor: theme.border }]}>
-            <View style={styles.accountHeader}>
-              <View style={styles.accountLeft}>
-                <FontAwesome
-                  name={account.accountType === 'checking' ? 'bank' : 'credit-card'}
-                  size={20}
-                  color={theme.primary}
-                />
-                <View style={styles.accountDetails}>
-                  <Text style={[styles.accountName, { color: theme.foreground }]}>
-                    {account.accountName}
-                  </Text>
-                  <Text style={[styles.accountMask, { color: theme.secondary }]}>
-                    ••••{account.mask}
-                  </Text>
+        {bankAccounts.length === 0 ? (
+          <Text style={[styles.emptyText, { color: theme.secondary }]}>
+            No bank accounts connected yet
+          </Text>
+        ) : (
+          bankAccounts.map((account) => (
+            <View key={account.id} style={[styles.accountCard, { borderColor: theme.border }]}>
+              <View style={styles.accountHeader}>
+                <View style={styles.accountLeft}>
+                  <FontAwesome
+                    name={account.account_type === 'checking' ? 'bank' : 'credit-card'}
+                    size={20}
+                    color={theme.primary}
+                  />
+                  <View style={styles.accountDetails}>
+                    <Text style={[styles.accountName, { color: theme.foreground }]}>
+                      {account.account_name}
+                    </Text>
+                    <Text style={[styles.accountMask, { color: theme.secondary }]}>
+                      ••••{account.mask}
+                    </Text>
+                  </View>
                 </View>
+                <TouchableOpacity>
+                  <FontAwesome name="times-circle" size={20} color="hsl(0, 70%, 50%)" />
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity>
-                <FontAwesome name="times-circle" size={20} color="hsl(0, 70%, 50%)" />
-              </TouchableOpacity>
+              <Text style={[styles.lastSync, { color: theme.secondary }]}>
+                Last synced: {account.last_synced_at ? new Date(account.last_synced_at).toLocaleString() : 'Never'}
+              </Text>
             </View>
-            <Text style={[styles.lastSync, { color: theme.secondary }]}>
-              Last synced: {account.lastSyncAt.toLocaleString()}
-            </Text>
-          </View>
-        ))}
+          ))
+        )}
         <TouchableOpacity 
           style={[styles.addAccountButton, { backgroundColor: theme.primary }]}
           onPress={() => setIsPlaidLinkModalOpen(true)}
@@ -167,21 +268,27 @@ export default function SettingsPage() {
         <Text style={[styles.description, { color: theme.secondary }]}>
           Manage your expense categories
         </Text>
-        <View style={styles.categoriesGrid}>
-          {mockCategories.map((category) => (
-            <View
-              key={category.id}
-              style={[styles.categoryChip, { borderColor: theme.border, backgroundColor: category.color }]}
-            >
-              <Text style={styles.categoryChipText}>{category.name}</Text>
-              {category.isDefault && (
-                <View style={styles.defaultBadge}>
-                  <Text style={styles.defaultBadgeText}>Default</Text>
-                </View>
-              )}
-            </View>
-          ))}
-        </View>
+        {categories.length === 0 ? (
+          <Text style={[styles.emptyText, { color: theme.secondary }]}>
+            No categories found
+          </Text>
+        ) : (
+          <View style={styles.categoriesGrid}>
+            {categories.map((category) => (
+              <View
+                key={category.id}
+                style={[styles.categoryChip, { borderColor: theme.border, backgroundColor: category.color }]}
+              >
+                <Text style={styles.categoryChipText}>{category.name}</Text>
+                {category.is_default && (
+                  <View style={styles.defaultBadge}>
+                    <Text style={styles.defaultBadgeText}>Default</Text>
+                  </View>
+                )}
+              </View>
+            ))}
+          </View>
+        )}
         <TouchableOpacity 
           style={[styles.addCategoryButton, { borderColor: theme.border }]}
           onPress={() => setIsAddCategoryModalOpen(true)}
@@ -210,9 +317,23 @@ export default function SettingsPage() {
       <AddCategoryModal
         visible={isAddCategoryModalOpen}
         onClose={() => setIsAddCategoryModalOpen(false)}
-        onSave={(category) => {
-          Alert.alert('Success', 'Category created successfully!');
-          setIsAddCategoryModalOpen(false);
+        onSave={async (categoryData) => {
+          if (!user) return;
+          
+          try {
+            await createCategory({
+              user_id: user.id,
+              name: categoryData.name,
+              color: categoryData.color,
+              is_default: false,
+            });
+            Alert.alert('Success', 'Category created successfully!');
+            setIsAddCategoryModalOpen(false);
+            loadData(); // Reload categories
+          } catch (error) {
+            console.error('Error creating category:', error);
+            Alert.alert('Error', 'Failed to create category. Please try again.');
+          }
         }}
       />
 
@@ -222,6 +343,7 @@ export default function SettingsPage() {
         onSuccess={() => {
           Alert.alert('Success', 'Bank account connected successfully!');
           setIsPlaidLinkModalOpen(false);
+          loadData(); // Reload bank accounts
         }}
       />
 
@@ -455,5 +577,19 @@ const styles = StyleSheet.create({
   notificationLabel: {
     fontSize: 14,
     fontWeight: '600',
+  },
+  emptyText: {
+    fontSize: 14,
+    fontStyle: 'italic',
+    textAlign: 'center',
+    marginVertical: 20,
+  },
+  loadingText: {
+    marginTop: 10,
+    fontSize: 16,
+  },
+  errorText: {
+    fontSize: 16,
+    textAlign: 'center',
   },
 });

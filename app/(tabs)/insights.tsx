@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -9,32 +10,130 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
-import {
-  mockExpenses,
-  mockUser,
-  mockBankAccounts,
-  generateMonthlyData,
-  calculateCategoryBreakdown,
-} from '@/constants/mockData';
+import { useAuth } from '@/contexts/AuthContext';
 import { BarChart, PieChart } from 'react-native-chart-kit';
 import { chartColors } from '@/constants/Theme';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { generateSpendingInsights } from '@/utils/aiInsights';
+import {
+  getProfile,
+  getCategories,
+  getExpenses,
+  getBankAccounts,
+  calculateCategoryBreakdown,
+  generateMonthlyData,
+  Profile,
+  Category,
+  Expense,
+  BankAccount,
+} from '@/lib/database';
 
 export default function InsightsPage() {
   const { theme } = useTheme();
+  const { user } = useAuth();
   const [dateRange, setDateRange] = useState('This Month');
+  const [loading, setLoading] = useState(true);
+  
+  // Data state
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
+  
+  // AI insights state
   const [aiInsights, setAiInsights] = useState<Array<{id: string; text: string; icon: string; color: string}>>([]);
   const [isLoadingInsights, setIsLoadingInsights] = useState(false);
 
-  const totalSpent = mockExpenses.reduce((sum, expense) => 
-    !expense.excludeFromBudget ? sum + expense.amount : sum, 0
-  );
-  const remaining = mockUser.monthlyIncome - totalSpent;
-  const spendingRate = totalSpent / 30;
+  useEffect(() => {
+    if (user) {
+      loadData();
+    }
+  }, [user]);
 
-  const monthlyData = generateMonthlyData();
-  const categoryBreakdown = calculateCategoryBreakdown(mockExpenses);
+  const loadData = async () => {
+    if (!user) return;
+    
+    setLoading(true);
+    try {
+      const [profileData, categoriesData, expensesData, bankAccountsData] = await Promise.all([
+        getProfile(user.id),
+        getCategories(user.id),
+        getExpenses(user.id),
+        getBankAccounts(user.id),
+      ]);
+
+      setProfile(profileData);
+      setCategories(categoriesData);
+      setExpenses(expensesData);
+      setBankAccounts(bankAccountsData);
+
+      // Load AI insights
+      if (profileData && expensesData.length > 0) {
+        loadInsights(expensesData, profileData.monthly_income);
+      }
+    } catch (error) {
+      console.error('Error loading data:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadInsights = async (expenseData: Expense[], monthlyIncome: number) => {
+    setIsLoadingInsights(true);
+    try {
+      // Convert expenses to the format expected by the AI insights function
+      const formattedExpenses = expenseData.map(expense => ({
+        amount: expense.amount,
+        description: expense.description,
+        category: categories.find(cat => cat.id === expense.category_id)?.name || 'Other',
+        date: new Date(expense.date),
+        excludeFromBudget: expense.exclude_from_budget,
+      }));
+
+      const insights = await generateSpendingInsights(formattedExpenses, monthlyIncome);
+      const formattedInsights = (insights as any).map((insight: any, index: number) => ({
+        ...insight,
+        icon: index === 0 ? 'lightbulb-o' : index === 1 ? 'line-chart' : index === 2 ? 'exclamation-triangle' : 'info-circle',
+      }));
+      setAiInsights(formattedInsights);
+    } catch (error) {
+      console.error('Error generating insights:', error);
+      setAiInsights([{
+        id: '1',
+        text: 'Unable to generate AI insights. Please check your XAI_API_KEY.',
+        icon: 'exclamation-circle',
+        color: chartColors[0],
+      }]);
+    } finally {
+      setIsLoadingInsights(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <View style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color={theme.primary} />
+        <Text style={[styles.loadingText, { color: theme.foreground }]}>Loading...</Text>
+      </View>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <View style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center' }]}>
+        <Text style={[styles.errorText, { color: theme.foreground }]}>Failed to load profile data</Text>
+      </View>
+    );
+  }
+
+  const totalSpent = expenses.reduce((sum, expense) => 
+    !expense.exclude_from_budget ? sum + expense.amount : sum, 0
+  );
+  const remaining = profile.monthly_income - totalSpent;
+  const spendingRate = expenses.length > 0 ? totalSpent / 30 : 0;
+
+  const monthlyData = generateMonthlyData(expenses);
+  const categoryBreakdown = calculateCategoryBreakdown(expenses, categories);
 
   const barChartData = {
     labels: monthlyData.map((d) => d.month),
@@ -50,31 +149,6 @@ export default function InsightsPage() {
     legendFontColor: theme.foreground,
     legendFontSize: 12,
   }));
-
-  useEffect(() => {
-    const loadInsights = async () => {
-      setIsLoadingInsights(true);
-      try {
-        const insights = await generateSpendingInsights(mockExpenses, mockUser.monthlyIncome);
-        const formattedInsights = (insights as any).map((insight: any, index: number) => ({
-          ...insight,
-          icon: index === 0 ? 'lightbulb-o' : index === 1 ? 'line-chart' : index === 2 ? 'exclamation-triangle' : 'info-circle',
-        }));
-        setAiInsights(formattedInsights);
-      } catch (error) {
-        setAiInsights([{
-          id: '1',
-          text: 'Unable to generate AI insights. Please check your XAI_API_KEY.',
-          icon: 'exclamation-circle',
-          color: chartColors[0],
-        }]);
-      } finally {
-        setIsLoadingInsights(false);
-      }
-    };
-    
-    loadInsights();
-  }, []);
 
   return (
     <ScrollView
@@ -110,7 +184,7 @@ export default function InsightsPage() {
         <View style={[styles.metricCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
           <Text style={[styles.metricLabel, { color: theme.secondary }]}>Monthly Income</Text>
           <Text style={[styles.metricValue, { color: theme.foreground }]}>
-            ${mockUser.monthlyIncome.toFixed(2)}
+            ${profile.monthly_income.toFixed(2)}
           </Text>
         </View>
         <View style={[styles.metricCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
@@ -129,92 +203,106 @@ export default function InsightsPage() {
 
       <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
         <Text style={[styles.cardTitle, { color: theme.foreground }]}>Account Balances</Text>
-        {mockBankAccounts.map((account) => (
-          <View key={account.id} style={styles.accountRow}>
-            <View style={styles.accountLeft}>
-              <FontAwesome 
-                name={account.accountType === 'checking' ? 'bank' : 'credit-card'} 
-                size={20} 
-                color={theme.primary} 
-              />
-              <View style={styles.accountInfo}>
-                <Text style={[styles.accountName, { color: theme.foreground }]}>
-                  {account.accountName}
-                </Text>
-                <Text style={[styles.accountMask, { color: theme.secondary }]}>
-                  ••••{account.mask} • Synced {account.lastSyncAt.toLocaleDateString()}
-                </Text>
+        {bankAccounts.length === 0 ? (
+          <Text style={[styles.emptyText, { color: theme.secondary }]}>
+            No bank accounts connected yet
+          </Text>
+        ) : (
+          bankAccounts.map((account) => (
+            <View key={account.id} style={styles.accountRow}>
+              <View style={styles.accountLeft}>
+                <FontAwesome 
+                  name={account.account_type === 'checking' ? 'bank' : 'credit-card'} 
+                  size={20} 
+                  color={theme.primary} 
+                />
+                <View style={styles.accountInfo}>
+                  <Text style={[styles.accountName, { color: theme.foreground }]}>
+                    {account.account_name}
+                  </Text>
+                  <Text style={[styles.accountMask, { color: theme.secondary }]}>
+                    ••••{account.mask} • Synced {account.last_synced_at ? new Date(account.last_synced_at).toLocaleDateString() : 'Never'}
+                  </Text>
+                </View>
               </View>
+              <Text style={[styles.accountBalance, { color: (account.current_balance || 0) >= 0 ? theme.primary : 'hsl(0, 70%, 50%)' }]}>
+                ${Math.abs(account.current_balance || 0).toFixed(2)}
+              </Text>
             </View>
-            <Text style={[styles.accountBalance, { color: account.currentBalance >= 0 ? theme.primary : 'hsl(0, 70%, 50%)' }]}>
-              ${Math.abs(account.currentBalance).toFixed(2)}
-            </Text>
-          </View>
-        ))}
+          ))
+        )}
       </View>
 
-      <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
-        <Text style={[styles.cardTitle, { color: theme.foreground }]}>Monthly Spending Trend</Text>
-        <BarChart
-          data={barChartData}
-          width={Dimensions.get('window').width - 60}
-          height={220}
-          yAxisLabel="$"
-          chartConfig={{
-            backgroundColor: theme.card,
-            backgroundGradientFrom: theme.card,
-            backgroundGradientTo: theme.card,
-            decimalPlaces: 0,
-            color: (opacity = 1) => theme.primary,
-            labelColor: (opacity = 1) => theme.foreground,
-            style: {
+      {monthlyData.some(d => d.spending > 0) && (
+        <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
+          <Text style={[styles.cardTitle, { color: theme.foreground }]}>Monthly Spending Trend</Text>
+          <BarChart
+            data={barChartData}
+            width={Dimensions.get('window').width - 60}
+            height={220}
+            yAxisLabel="$"
+            chartConfig={{
+              backgroundColor: theme.card,
+              backgroundGradientFrom: theme.card,
+              backgroundGradientTo: theme.card,
+              decimalPlaces: 0,
+              color: (opacity = 1) => theme.primary,
+              labelColor: (opacity = 1) => theme.foreground,
+              style: {
+                borderRadius: 16,
+              },
+            }}
+            style={{
+              marginVertical: 8,
               borderRadius: 16,
-            },
-          }}
-          style={{
-            marginVertical: 8,
-            borderRadius: 16,
-          }}
-        />
-      </View>
+            }}
+          />
+        </View>
+      )}
 
       <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
         <Text style={[styles.cardTitle, { color: theme.foreground }]}>Category Breakdown</Text>
-        {pieChartData.length > 0 && (
-          <PieChart
-            data={pieChartData}
-            width={Dimensions.get('window').width - 60}
-            height={220}
-            chartConfig={{
-              color: (opacity = 1) => `rgba(26, 255, 146, ${opacity})`,
-            }}
-            accessor="amount"
-            backgroundColor="transparent"
-            paddingLeft="15"
-            absolute
-          />
+        {pieChartData.length > 0 ? (
+          <>
+            <PieChart
+              data={pieChartData}
+              width={Dimensions.get('window').width - 60}
+              height={220}
+              chartConfig={{
+                color: (opacity = 1) => `rgba(26, 255, 146, ${opacity})`,
+              }}
+              accessor="amount"
+              backgroundColor="transparent"
+              paddingLeft="15"
+              absolute
+            />
+            <View style={styles.categoryList}>
+              {Object.entries(categoryBreakdown).map(([name, amount], index) => {
+                const percentage = totalSpent > 0 ? (amount / totalSpent) * 100 : 0;
+                return (
+                  <View key={name} style={styles.categoryItem}>
+                    <View style={styles.categoryItemLeft}>
+                      <View style={[styles.colorIndicator, { backgroundColor: chartColors[index % chartColors.length] }]} />
+                      <Text style={[styles.categoryName, { color: theme.foreground }]}>{name}</Text>
+                    </View>
+                    <View style={styles.categoryItemRight}>
+                      <Text style={[styles.categoryAmount, { color: theme.foreground }]}>
+                        ${amount.toFixed(2)}
+                      </Text>
+                      <Text style={[styles.categoryPercentage, { color: theme.secondary }]}>
+                        {percentage.toFixed(1)}%
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          </>
+        ) : (
+          <Text style={[styles.emptyText, { color: theme.secondary }]}>
+            No expenses to display
+          </Text>
         )}
-        <View style={styles.categoryList}>
-          {Object.entries(categoryBreakdown).map(([name, amount], index) => {
-            const percentage = (amount / totalSpent) * 100;
-            return (
-              <View key={name} style={styles.categoryItem}>
-                <View style={styles.categoryItemLeft}>
-                  <View style={[styles.colorIndicator, { backgroundColor: chartColors[index % chartColors.length] }]} />
-                  <Text style={[styles.categoryName, { color: theme.foreground }]}>{name}</Text>
-                </View>
-                <View style={styles.categoryItemRight}>
-                  <Text style={[styles.categoryAmount, { color: theme.foreground }]}>
-                    ${amount.toFixed(2)}
-                  </Text>
-                  <Text style={[styles.categoryPercentage, { color: theme.secondary }]}>
-                    {percentage.toFixed(1)}%
-                  </Text>
-                </View>
-              </View>
-            );
-          })}
-        </View>
       </View>
 
       <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
@@ -229,7 +317,7 @@ export default function InsightsPage() {
               Generating insights...
             </Text>
           </View>
-        ) : (
+        ) : aiInsights.length > 0 ? (
           aiInsights.map((insight) => (
             <View key={insight.id} style={[styles.insightRow, { borderColor: theme.border }]}>
               <FontAwesome name={insight.icon} size={20} color={insight.color} />
@@ -238,6 +326,10 @@ export default function InsightsPage() {
               </Text>
             </View>
           ))
+        ) : (
+          <Text style={[styles.emptyText, { color: theme.secondary }]}>
+            Add some expenses to see AI insights
+          </Text>
         )}
       </View>
     </ScrollView>
@@ -390,5 +482,15 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 10,
     fontSize: 14,
+  },
+  emptyText: {
+    fontSize: 14,
+    fontStyle: 'italic',
+    textAlign: 'center',
+    marginVertical: 20,
+  },
+  errorText: {
+    fontSize: 16,
+    textAlign: 'center',
   },
 });

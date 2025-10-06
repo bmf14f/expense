@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,8 @@ import {
   ScrollView,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
-import { mockCategories } from '@/constants/mockData';
+import { useAuth } from '@/contexts/AuthContext';
+import { getCategories, Category } from '@/lib/database';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 
 type AddExpenseModalProps = {
@@ -21,10 +22,31 @@ type AddExpenseModalProps = {
 
 export default function AddExpenseModal({ visible, onClose, onSave, expense }: AddExpenseModalProps) {
   const { theme } = useTheme();
+  const { user } = useAuth();
+  const [categories, setCategories] = useState<Category[]>([]);
   const [amount, setAmount] = useState(expense?.amount?.toString() || '');
   const [description, setDescription] = useState(expense?.description || '');
-  const [category, setCategory] = useState(expense?.category || mockCategories[0].name);
+  const [category, setCategory] = useState(expense?.category || '');
   const [date, setDate] = useState(expense?.date || new Date());
+
+  useEffect(() => {
+    if (visible && user) {
+      loadCategories();
+    }
+  }, [visible, user]);
+
+  const loadCategories = async () => {
+    if (!user) return;
+    try {
+      const categoriesData = await getCategories(user.id);
+      setCategories(categoriesData);
+      if (categoriesData.length > 0 && !category) {
+        setCategory(categoriesData[0].name);
+      }
+    } catch (error) {
+      console.error('Error loading categories:', error);
+    }
+  };
 
   const handleSave = () => {
     onSave({
@@ -87,7 +109,7 @@ export default function AddExpenseModal({ visible, onClose, onSave, expense }: A
             <View style={styles.formGroup}>
               <Text style={[styles.label, { color: theme.foreground }]}>Category</Text>
               <View style={styles.categorySelector}>
-                {mockCategories.map((cat) => (
+                {categories.map((cat) => (
                   <TouchableOpacity
                     key={cat.id}
                     style={[

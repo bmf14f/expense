@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,28 +8,168 @@ import {
   TouchableOpacity,
   Dimensions,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
-import { mockUser, mockExpenses, mockPendingTransactions, mockCategories, calculateCategoryBreakdown } from '@/constants/mockData';
+import { useAuth } from '@/contexts/AuthContext';
 import { PieChart } from 'react-native-chart-kit';
 import AddExpenseModal from '@/components/modals/AddExpenseModal';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import {
+  getProfile,
+  getCategories,
+  getExpenses,
+  getPendingTransactions,
+  updatePendingTransaction,
+  deletePendingTransaction,
+  createExpense,
+  calculateCategoryBreakdown,
+  Profile,
+  Category,
+  Expense,
+  PendingTransaction,
+} from '@/lib/database';
 
 export default function Dashboard() {
   const { theme } = useTheme();
+  const { user } = useAuth();
   const [isAddExpenseModalOpen, setIsAddExpenseModalOpen] = useState(false);
-  const [pendingTransactions, setPendingTransactions] = useState(mockPendingTransactions);
+  const [loading, setLoading] = useState(true);
+  
+  // State for data
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [pendingTransactions, setPendingTransactions] = useState<PendingTransaction[]>([]);
+  
+  // UI state
   const [selectedCategories, setSelectedCategories] = useState<{[key: string]: string}>({});
   const [showCategoryDropdown, setShowCategoryDropdown] = useState<{[key: string]: boolean}>({});
   const [showOptionsMenu, setShowOptionsMenu] = useState<{[key: string]: boolean}>({});
 
-  const totalSpent = mockExpenses.reduce((sum, expense) => 
-    !expense.excludeFromBudget ? sum + expense.amount : sum, 0
-  );
-  const remaining = mockUser.monthlyIncome - totalSpent;
-  const budgetUsed = (totalSpent / mockUser.monthlyIncome) * 100;
+  useEffect(() => {
+    if (user) {
+      loadData();
+    }
+  }, [user]);
 
-  const categoryBreakdown = calculateCategoryBreakdown(mockExpenses);
+  const loadData = async () => {
+    if (!user) return;
+    
+    setLoading(true);
+    try {
+      const [profileData, categoriesData, expensesData, pendingData] = await Promise.all([
+        getProfile(user.id),
+        getCategories(user.id),
+        getExpenses(user.id),
+        getPendingTransactions(user.id),
+      ]);
+
+      setProfile(profileData);
+      setCategories(categoriesData);
+      setExpenses(expensesData);
+      setPendingTransactions(pendingData);
+    } catch (error) {
+      console.error('Error loading data:', error);
+      Alert.alert('Error', 'Failed to load data. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleApprovePendingTransaction = async (transaction: PendingTransaction, categoryId: string) => {
+    if (!user) return;
+
+    try {
+      // Create expense from pending transaction
+      const categoryName = categories.find(cat => cat.id === categoryId)?.name || 'Other';
+      await createExpense({
+        user_id: user.id,
+        category_id: categoryId,
+        amount: transaction.amount,
+        description: transaction.description,
+        date: transaction.transaction_date,
+        exclude_from_budget: false,
+        is_from_plaid: true,
+        plaid_transaction_id: transaction.plaid_transaction_id,
+      });
+
+      // Delete pending transaction
+      await deletePendingTransaction(transaction.id);
+      
+      Alert.alert('Success', `Transaction approved with category: ${categoryName}`);
+      loadData(); // Reload data
+    } catch (error) {
+      console.error('Error approving transaction:', error);
+      Alert.alert('Error', 'Failed to approve transaction. Please try again.');
+    }
+  };
+
+  const handleDeletePendingTransaction = async (transactionId: string) => {
+    Alert.alert('Confirm', 'Are you sure you want to delete this transaction?', [
+      { text: 'Cancel', style: 'cancel' },
+      { 
+        text: 'Delete', 
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await deletePendingTransaction(transactionId);
+            loadData();
+          } catch (error) {
+            console.error('Error deleting transaction:', error);
+            Alert.alert('Error', 'Failed to delete transaction. Please try again.');
+          }
+        }
+      }
+    ]);
+  };
+
+  const handleMarkAsIncome = async (transactionId: string) => {
+    try {
+      await updatePendingTransaction(transactionId, { status: 'excluded' });
+      Alert.alert('Success', 'Transaction marked as income');
+      loadData();
+    } catch (error) {
+      console.error('Error marking as income:', error);
+      Alert.alert('Error', 'Failed to mark as income. Please try again.');
+    }
+  };
+
+  const handleExcludeFromBudget = async (transactionId: string) => {
+    try {
+      await updatePendingTransaction(transactionId, { status: 'excluded' });
+      Alert.alert('Success', 'Transaction excluded from budget');
+      loadData();
+    } catch (error) {
+      console.error('Error excluding from budget:', error);
+      Alert.alert('Error', 'Failed to exclude from budget. Please try again.');
+    }
+  };
+
+  if (loading) {
+    return (
+      <View style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color={theme.primary} />
+        <Text style={[styles.loadingText, { color: theme.foreground }]}>Loading...</Text>
+      </View>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <View style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center' }]}>
+        <Text style={[styles.errorText, { color: theme.foreground }]}>Failed to load profile data</Text>
+      </View>
+    );
+  }
+
+  const totalSpent = expenses.reduce((sum, expense) => 
+    !expense.exclude_from_budget ? sum + expense.amount : sum, 0
+  );
+  const remaining = profile.monthly_income - totalSpent;
+  const budgetUsed = (totalSpent / profile.monthly_income) * 100;
+
+  const categoryBreakdown = calculateCategoryBreakdown(expenses, categories);
   const chartData = Object.entries(categoryBreakdown).map(([name, amount], index) => ({
     name,
     amount,
@@ -43,6 +184,8 @@ export default function Dashboard() {
     return theme.primary;
   };
 
+  const firstName = profile.full_name?.split(' ')[0] || 'User';
+
   return (
     <ScrollView 
       style={[styles.container, { backgroundColor: theme.background }]}
@@ -50,7 +193,7 @@ export default function Dashboard() {
     >
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
         <Text style={[styles.welcomeText, { color: theme.foreground }]}>
-          Welcome back, {mockUser.firstName}!
+          Welcome back, {firstName}!
         </Text>
         <TouchableOpacity
           style={[styles.addButton, { backgroundColor: theme.primary }]}
@@ -73,7 +216,7 @@ export default function Dashboard() {
                     {transaction.description}
                   </Text>
                   <Text style={[styles.transactionDate, { color: theme.secondary }]}>
-                    ${transaction.amount.toFixed(2)} • {new Date().toLocaleDateString()}
+                    ${transaction.amount.toFixed(2)} • {new Date(transaction.transaction_date).toLocaleDateString()}
                   </Text>
                 </View>
               </View>
@@ -84,7 +227,7 @@ export default function Dashboard() {
                   onPress={() => setShowCategoryDropdown(prev => ({ ...prev, [transaction.id]: !prev[transaction.id] }))}
                 >
                   <Text style={[styles.categoryDropdownText, { color: theme.foreground }]}>
-                    {selectedCategories[transaction.id] || 'Select category'}
+                    {selectedCategories[transaction.id] || transaction.suggested_category_name || 'Select category'}
                   </Text>
                   <FontAwesome name="chevron-down" size={12} color={theme.foreground} />
                 </TouchableOpacity>
@@ -92,9 +235,12 @@ export default function Dashboard() {
                 <TouchableOpacity 
                   style={[styles.iconButton, { backgroundColor: theme.primary }]}
                   onPress={() => {
-                    const category = selectedCategories[transaction.id] || transaction.suggestedCategory;
-                    Alert.alert('Success', `Transaction approved with category: ${category}`);
-                    setPendingTransactions(prev => prev.filter(t => t.id !== transaction.id));
+                    const selectedCategoryId = categories.find(cat => cat.name === selectedCategories[transaction.id])?.id || transaction.suggested_category_id;
+                    if (selectedCategoryId) {
+                      handleApprovePendingTransaction(transaction, selectedCategoryId);
+                    } else {
+                      Alert.alert('Error', 'Please select a category first');
+                    }
                   }}
                 >
                   <FontAwesome name="check" size={16} color="#fff" />
@@ -102,16 +248,7 @@ export default function Dashboard() {
 
                 <TouchableOpacity 
                   style={[styles.iconButton, { backgroundColor: theme.background, borderWidth: 1, borderColor: theme.border }]}
-                  onPress={() => {
-                    Alert.alert('Confirm', 'Are you sure you want to delete this transaction?', [
-                      { text: 'Cancel', style: 'cancel' },
-                      { 
-                        text: 'Delete', 
-                        style: 'destructive',
-                        onPress: () => setPendingTransactions(prev => prev.filter(t => t.id !== transaction.id))
-                      }
-                    ]);
-                  }}
+                  onPress={() => handleDeletePendingTransaction(transaction.id)}
                 >
                   <FontAwesome name="trash-o" size={16} color={theme.foreground} />
                 </TouchableOpacity>
@@ -126,7 +263,7 @@ export default function Dashboard() {
 
               {showCategoryDropdown[transaction.id] && (
                 <View style={[styles.dropdown, { backgroundColor: theme.card, borderColor: theme.border }]}>
-                  {mockCategories.map((category) => (
+                  {categories.map((category) => (
                     <TouchableOpacity
                       key={category.id}
                       style={[styles.dropdownItem, { borderBottomColor: theme.border }]}
@@ -148,8 +285,7 @@ export default function Dashboard() {
                   <TouchableOpacity
                     style={[styles.optionsMenuItem, { borderBottomColor: theme.border }]}
                     onPress={() => {
-                      Alert.alert('Success', 'Transaction marked as income');
-                      setPendingTransactions(prev => prev.filter(t => t.id !== transaction.id));
+                      handleMarkAsIncome(transaction.id);
                       setShowOptionsMenu(prev => ({ ...prev, [transaction.id]: false }));
                     }}
                   >
@@ -161,8 +297,7 @@ export default function Dashboard() {
                   <TouchableOpacity
                     style={styles.optionsMenuItem}
                     onPress={() => {
-                      Alert.alert('Success', 'Transaction excluded from budget');
-                      setPendingTransactions(prev => prev.filter(t => t.id !== transaction.id));
+                      handleExcludeFromBudget(transaction.id);
                       setShowOptionsMenu(prev => ({ ...prev, [transaction.id]: false }));
                     }}
                   >
@@ -182,7 +317,7 @@ export default function Dashboard() {
         <View style={[styles.overviewCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
           <Text style={[styles.overviewLabel, { color: theme.secondary }]}>Monthly Income</Text>
           <Text style={[styles.overviewValue, { color: theme.primary }]}>
-            ${mockUser.monthlyIncome.toFixed(2)}
+            ${profile.monthly_income.toFixed(2)}
           </Text>
         </View>
         <View style={[styles.overviewCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
@@ -217,28 +352,31 @@ export default function Dashboard() {
             />
           </View>
           <Text style={[styles.progressText, { color: theme.foreground }]}>
-            ${totalSpent.toFixed(2)} of ${mockUser.monthlyIncome.toFixed(2)}
+            ${totalSpent.toFixed(2)} of ${profile.monthly_income.toFixed(2)}
           </Text>
         </View>
       </View>
 
       <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
         <Text style={[styles.cardTitle, { color: theme.foreground }]}>Recent Transactions</Text>
-        {mockExpenses.slice(0, 5).map((expense) => (
-          <View key={expense.id} style={styles.transactionRow}>
-            <View style={styles.transactionLeft}>
-              <Text style={[styles.transactionDescription, { color: theme.foreground }]}>
-                {expense.description}
-              </Text>
-              <Text style={[styles.transactionDate, { color: theme.secondary }]}>
-                {expense.category} • {expense.date.toLocaleDateString()}
+        {expenses.slice(0, 5).map((expense) => {
+          const category = categories.find(cat => cat.id === expense.category_id);
+          return (
+            <View key={expense.id} style={styles.transactionRow}>
+              <View style={styles.transactionLeft}>
+                <Text style={[styles.transactionDescription, { color: theme.foreground }]}>
+                  {expense.description}
+                </Text>
+                <Text style={[styles.transactionDate, { color: theme.secondary }]}>
+                  {category?.name || 'Other'} • {new Date(expense.date).toLocaleDateString()}
+                </Text>
+              </View>
+              <Text style={[styles.transactionAmount, { color: theme.foreground }]}>
+                ${expense.amount.toFixed(2)}
               </Text>
             </View>
-            <Text style={[styles.transactionAmount, { color: theme.foreground }]}>
-              ${expense.amount.toFixed(2)}
-            </Text>
-          </View>
-        ))}
+          );
+        })}
         <TouchableOpacity style={styles.viewAllButton}>
           <Text style={[styles.viewAllText, { color: theme.primary }]}>View all →</Text>
         </TouchableOpacity>
@@ -265,9 +403,29 @@ export default function Dashboard() {
       <AddExpenseModal
         visible={isAddExpenseModalOpen}
         onClose={() => setIsAddExpenseModalOpen(false)}
-        onSave={(expense) => {
-          Alert.alert('Success', 'Expense added successfully!');
-          setIsAddExpenseModalOpen(false);
+        onSave={async (expenseData) => {
+          if (!user) return;
+          
+          try {
+            const categoryId = categories.find(cat => cat.name === expenseData.category)?.id;
+            await createExpense({
+              user_id: user.id,
+              category_id: categoryId || null,
+              amount: expenseData.amount,
+              description: expenseData.description,
+              date: expenseData.date.toISOString(),
+              exclude_from_budget: expenseData.excludeFromBudget || false,
+              is_from_plaid: false,
+              plaid_transaction_id: null,
+            });
+            
+            Alert.alert('Success', 'Expense added successfully!');
+            setIsAddExpenseModalOpen(false);
+            loadData(); // Reload data
+          } catch (error) {
+            console.error('Error adding expense:', error);
+            Alert.alert('Error', 'Failed to add expense. Please try again.');
+          }
         }}
       />
     </ScrollView>
@@ -388,10 +546,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     position: 'relative',
   },
-  transactionLeft: {
-    flex: 1,
-    marginBottom: 12,
-  },
   transactionRight: {
     flexDirection: 'row',
     gap: 8,
@@ -463,5 +617,13 @@ const styles = StyleSheet.create({
   },
   optionsMenuItemText: {
     fontSize: 14,
+  },
+  loadingText: {
+    marginTop: 10,
+    fontSize: 16,
+  },
+  errorText: {
+    fontSize: 16,
+    textAlign: 'center',
   },
 });
