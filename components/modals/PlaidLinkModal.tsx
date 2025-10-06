@@ -14,20 +14,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { WebView } from 'react-native-webview';
 
-let PlaidLink: any;
-let LinkSuccess: any;
-let LinkExit: any;
-
-if (Platform.OS !== 'web') {
-  try {
-    const PlaidSDK = require('react-native-plaid-link-sdk');
-    PlaidLink = PlaidSDK.PlaidLink;
-    LinkSuccess = PlaidSDK.LinkSuccess;
-    LinkExit = PlaidSDK.LinkExit;
-  } catch (e) {
-    console.log('Plaid SDK not available for this platform');
-  }
-}
+import { PlaidLink, LinkSuccess, LinkExit, LinkLogLevel } from 'react-native-plaid-link-sdk';
 
 type PlaidLinkModalProps = {
   visible: boolean;
@@ -295,17 +282,17 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
                   Connect Bank Account
                 </Text>
               </TouchableOpacity>
-            ) : PlaidLink ? (
+            ) : (
               <PlaidLink
                 tokenConfig={{
                   token: linkToken,
+                  logLevel: LinkLogLevel.ERROR,
                 }}
                 onSuccess={handleLinkSuccess}
                 onExit={handleLinkExit}
               >
                 <TouchableOpacity 
                   style={[styles.connectButton, { backgroundColor: theme.primary }]}
-                  onPress={handleConnectAccount}
                 >
                   <FontAwesome name="bank" size={16} color="#fff" />
                   <Text style={styles.connectButtonText}>
@@ -313,10 +300,6 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
                   </Text>
                 </TouchableOpacity>
               </PlaidLink>
-            ) : (
-              <Text style={[styles.errorText, { color: "hsl(0, 70%, 50%)" }]}>
-                Plaid Link not available on this platform
-              </Text>
             )
           ) : (
             <TouchableOpacity 
