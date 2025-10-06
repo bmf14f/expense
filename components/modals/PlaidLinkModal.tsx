@@ -25,7 +25,15 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [linkToken, setLinkToken] = useState<string | null>(null);
-  const serverUrl = 'https://yourapp.supabase.co/functions/v1'; // Replace with your Supabase project URL
+  
+  // Get dynamic server URL for Replit
+  const getServerUrl = () => {
+    if (typeof window !== 'undefined') {
+      return window.location.origin;
+    }
+    return 'http://localhost:5000';
+  };
+  const serverUrl = getServerUrl();
 
   // Fetch link token when modal opens
   useEffect(() => {
@@ -39,11 +47,10 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch(`${serverUrl}/create-link-token`, {
+      const response = await fetch(`${serverUrl}/api/plaid/link_token`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${process.env.SUPABASE_ANON_KEY}`, // Replace with your Supabase anon key
         },
         body: JSON.stringify({ userId, accountType: accountType || null }),
       });
