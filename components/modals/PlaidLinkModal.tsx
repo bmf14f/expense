@@ -147,6 +147,8 @@ export default function PlaidLinkModal({
 
   const handlePlaidSuccess = async (publicToken: string, metadata: any) => {
     try {
+      const accountTypeInfo = getAccountTypeInfo();
+      
       const exchangeResponse = await fetch(`${API_URL}/api/exchange_public_token`, {
         method: 'POST',
         headers: {
@@ -154,6 +156,7 @@ export default function PlaidLinkModal({
         },
         body: JSON.stringify({
           publicToken: publicToken,
+          accountType: accountTypeInfo.displayName,
         }),
       });
 
@@ -161,65 +164,41 @@ export default function PlaidLinkModal({
         throw new Error('Failed to exchange token');
       }
 
-      const { accessToken, itemId } = await exchangeResponse.json();
+      const { itemId } = await exchangeResponse.json();
 
-      let accountData: any = {
-        accountType: accountType,
-        institution: metadata.institution?.name || 'Unknown',
-        itemId: itemId,
-        accessToken: accessToken,
+      const accountDataResponse = await fetch(`${API_URL}/api/get_account_data`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          itemId: itemId,
+        }),
+      });
+
+      if (!accountDataResponse.ok) {
+        throw new Error('Failed to fetch account data');
+      }
+
+      const accountData = await accountDataResponse.json();
+      
+      const formattedData = {
+        itemId: accountData.itemId,
+        accountType: accountData.accountType,
+        institution: metadata.institution?.name || accountData.institution?.name || 'Unknown',
+        accountName: accountData.account?.name,
+        mask: accountData.account?.mask,
+        currentBalance: accountData.account?.currentBalance,
+        availableBalance: accountData.account?.availableBalance,
+        accountId: accountData.account?.accountId,
+        transactions: accountData.transactions || [],
+        holdings: accountData.holdings || [],
+        securities: accountData.securities || [],
+        liabilities: accountData.liabilities || null,
       };
 
-      if (accountType === 'bank' || accountType === 'investment' || accountType === 'loan' || accountType === 'credit') {
-        const balanceResponse = await fetch(`${API_URL}/api/get_balances`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            accessToken: accessToken,
-          }),
-        });
-
-        if (balanceResponse.ok) {
-          const balanceData = await balanceResponse.json();
-          const account = balanceData.accounts[0];
-          
-          accountData = {
-            ...accountData,
-            accountName: account.name,
-            mask: account.mask,
-            currentBalance: account.balances.current,
-            availableBalance: account.balances.available,
-            accountId: account.account_id,
-          };
-        }
-      }
-
-      if (accountType === 'bank' || accountType === 'credit') {
-        const endDate = new Date().toISOString().split('T')[0];
-        const startDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-        
-        const transactionsResponse = await fetch(`${API_URL}/api/get_transactions`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            accessToken: accessToken,
-            startDate: startDate,
-            endDate: endDate,
-          }),
-        });
-
-        if (transactionsResponse.ok) {
-          const transactionData = await transactionsResponse.json();
-          accountData.transactions = transactionData.transactions;
-        }
-      }
-
       setStatus('success');
-      onSuccess(accountData);
+      onSuccess(formattedData);
       handleClose();
       
     } catch (error: any) {

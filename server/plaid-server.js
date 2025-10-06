@@ -21,6 +21,8 @@ const configuration = new Configuration({
 
 const plaidClient = new PlaidApi(configuration);
 
+const accessTokenStore = new Map();
+
 app.post('/api/create_link_token', async (req, res) => {
   try {
     const { userId, accountType } = req.body;
@@ -29,6 +31,10 @@ app.post('/api/create_link_token', async (req, res) => {
     
     if (accountType === 'Bank Account' || accountType === 'Credit Card') {
       products.push(Products.Transactions);
+    } else if (accountType === 'Investment Account') {
+      products = [Products.Investments];
+    } else if (accountType === 'Loan Account') {
+      products = [Products.Liabilities];
     }
     
     const configs = {
@@ -51,7 +57,7 @@ app.post('/api/create_link_token', async (req, res) => {
 
 app.post('/api/exchange_public_token', async (req, res) => {
   try {
-    const { publicToken } = req.body;
+    const { publicToken, accountType } = req.body;
     
     const response = await plaidClient.itemPublicTokenExchange({
       public_token: publicToken,
@@ -60,66 +66,128 @@ app.post('/api/exchange_public_token', async (req, res) => {
     const accessToken = response.data.access_token;
     const itemId = response.data.item_id;
 
-    res.json({ accessToken, itemId });
+    accessTokenStore.set(itemId, {
+      accessToken,
+      accountType,
+      createdAt: new Date(),
+    });
+
+    res.json({ itemId });
   } catch (error) {
     console.error('Error exchanging public token:', error);
     res.status(500).json({ error: error.message });
   }
 });
 
-app.post('/api/get_balances', async (req, res) => {
+app.post('/api/get_account_data', async (req, res) => {
   try {
-    const { accessToken } = req.body;
+    const { itemId } = req.body;
     
-    const balanceResponse = await plaidClient.accountsBalanceGet({
-      access_token: accessToken,
-    });
+    const storedData = accessTokenStore.get(itemId);
+    if (!storedData) {
+      return res.status(404).json({ error: 'Item not found' });
+    }
 
-    res.json({
-      accounts: balanceResponse.data.accounts,
-      item: balanceResponse.data.item,
-    });
-  } catch (error) {
-    console.error('Error fetching balances:', error);
-    res.status(500).json({ error: error.message });
-  }
-});
+    const { accessToken, accountType } = storedData;
+    let accountData = {
+      itemId,
+      accountType,
+    };
 
-app.post('/api/get_transactions', async (req, res) => {
-  try {
-    const { accessToken, startDate, endDate } = req.body;
-    
-    const transactionsResponse = await plaidClient.transactionsGet({
-      access_token: accessToken,
-      start_date: startDate,
-      end_date: endDate,
-    });
+    if (accountType === 'Bank Account' || accountType === 'Credit Card') {
+      const balanceResponse = await plaidClient.accountsBalanceGet({
+        access_token: accessToken,
+      });
 
-    let transactions = transactionsResponse.data.transactions;
-    const total_transactions = transactionsResponse.data.total_transactions;
+      const account = balanceResponse.data.accounts[0];
+      accountData.account = {
+        accountId: account.account_id,
+        name: account.name,
+        mask: account.mask,
+        type: account.type,
+        subtype: account.subtype,
+        currentBalance: account.balances.current,
+        availableBalance: account.balances.available,
+      };
 
-    while (transactions.length < total_transactions) {
-      const paginatedResponse = await plaidClient.transactionsGet({
+      const endDate = new Date().toISOString().split('T')[0];
+      const startDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+      
+      const transactionsResponse = await plaidClient.transactionsGet({
         access_token: accessToken,
         start_date: startDate,
         end_date: endDate,
-        options: {
-          offset: transactions.length,
-        },
       });
-      transactions = transactions.concat(paginatedResponse.data.transactions);
+
+      let transactions = transactionsResponse.data.transactions;
+      const total_transactions = transactionsResponse.data.total_transactions;
+
+      while (transactions.length < total_transactions) {
+        const paginatedResponse = await plaidClient.transactionsGet({
+          access_token: accessToken,
+          start_date: startDate,
+          end_date: endDate,
+          options: {
+            offset: transactions.length,
+          },
+        });
+        transactions = transactions.concat(paginatedResponse.data.transactions);
+      }
+
+      accountData.transactions = transactions;
+    } else if (accountType === 'Investment Account') {
+      const holdingsResponse = await plaidClient.investmentsHoldingsGet({
+        access_token: accessToken,
+      });
+
+      accountData.account = {
+        accountId: holdingsResponse.data.accounts[0].account_id,
+        name: holdingsResponse.data.accounts[0].name,
+        mask: holdingsResponse.data.accounts[0].mask,
+        type: holdingsResponse.data.accounts[0].type,
+        subtype: holdingsResponse.data.accounts[0].subtype,
+        currentBalance: holdingsResponse.data.accounts[0].balances.current,
+        availableBalance: holdingsResponse.data.accounts[0].balances.available,
+      };
+
+      accountData.holdings = holdingsResponse.data.holdings;
+      accountData.securities = holdingsResponse.data.securities;
+    } else if (accountType === 'Loan Account') {
+      const liabilitiesResponse = await plaidClient.liabilitiesGet({
+        access_token: accessToken,
+      });
+
+      const account = liabilitiesResponse.data.accounts[0];
+      accountData.account = {
+        accountId: account.account_id,
+        name: account.name,
+        mask: account.mask,
+        type: account.type,
+        subtype: account.subtype,
+        currentBalance: account.balances.current,
+        availableBalance: account.balances.available,
+      };
+
+      accountData.liabilities = liabilitiesResponse.data.liabilities;
     }
 
-    res.json({
-      transactions: transactions,
-      accounts: transactionsResponse.data.accounts,
+    const itemResponse = await plaidClient.itemGet({
+      access_token: accessToken,
     });
+    
+    accountData.institution = {
+      id: itemResponse.data.item.institution_id,
+      name: itemResponse.data.item.institution_id,
+    };
+
+    res.json(accountData);
   } catch (error) {
-    console.error('Error fetching transactions:', error);
+    console.error('Error fetching account data:', error);
     res.status(500).json({ error: error.message });
   }
 });
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Plaid server running on http://0.0.0.0:${PORT}`);
+  console.log(`Environment: ${process.env.PLAID_ENV || 'sandbox'}`);
 });
