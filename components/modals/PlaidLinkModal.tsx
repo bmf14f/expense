@@ -8,6 +8,8 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
+  Linking,
+  Platform,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -30,6 +32,8 @@ export default function PlaidLinkModal({
   const { theme } = useTheme();
   const [linkToken, setLinkToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [waitingForReturn, setWaitingForReturn] = useState(false);
+  const [useMobileBrowser, setUseMobileBrowser] = useState(false);
 
   const getAccountTypeInfo = () => {
     switch (accountType) {
@@ -96,6 +100,16 @@ export default function PlaidLinkModal({
     } finally {
       setLoading(false);
     }
+  };
+
+  const openInMobileBrowser = () => {
+    if (!linkToken) return;
+    
+    const redirectUri = 'https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev/plaid-return';
+    const plaidUrl = `https://cdn.plaid.com/link/v2/stable/link.html?link_token=${linkToken}&redirect_uri=${encodeURIComponent(redirectUri)}&is_mobile_app=true`;
+    
+    setWaitingForReturn(true);
+    Linking.openURL(plaidUrl);
   };
 
   const handleWebViewMessage = async (event: any) => {
@@ -280,15 +294,60 @@ export default function PlaidLinkModal({
                 {linkToken ? 'Connecting account...' : 'Initializing Plaid Link...'}
               </Text>
             </View>
+          ) : waitingForReturn ? (
+            <View style={styles.loadingContainer}>
+              <FontAwesome name="safari" size={60} color={theme.primary} />
+              <Text style={[styles.loadingText, { color: theme.foreground }]}>
+                Complete the connection in your browser
+              </Text>
+              <Text style={[styles.subText, { color: theme.secondary }]}>
+                Return to this app when finished
+              </Text>
+              <TouchableOpacity 
+                style={[styles.cancelButton, { borderColor: theme.border }]}
+                onPress={() => {
+                  setWaitingForReturn(false);
+                  onClose();
+                }}
+              >
+                <Text style={[styles.cancelButtonText, { color: theme.foreground }]}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
           ) : linkToken ? (
-            <View style={styles.webViewContainer}>
-              <WebView
-                source={{ html: plaidLinkHtml }}
-                onMessage={handleWebViewMessage}
-                javaScriptEnabled={true}
-                domStorageEnabled={true}
-                style={styles.webView}
-              />
+            <View style={styles.optionsContainer}>
+              {Platform.OS !== 'web' && (
+                <>
+                  <TouchableOpacity 
+                    style={[styles.optionButton, { backgroundColor: theme.primary }]}
+                    onPress={openInMobileBrowser}
+                  >
+                    <FontAwesome name="safari" size={20} color="#fff" style={styles.optionIcon} />
+                    <Text style={styles.optionButtonText}>Open in Browser</Text>
+                  </TouchableOpacity>
+                  
+                  <Text style={[styles.orText, { color: theme.secondary }]}>or</Text>
+                </>
+              )}
+              
+              <TouchableOpacity 
+                style={[styles.optionButton, { backgroundColor: theme.card, borderColor: theme.border, borderWidth: 1 }]}
+                onPress={() => setUseMobileBrowser(false)}
+              >
+                <FontAwesome name="mobile" size={20} color={theme.primary} style={styles.optionIcon} />
+                <Text style={[styles.optionButtonText, { color: theme.primary }]}>Use In-App Browser</Text>
+              </TouchableOpacity>
+              
+              {!useMobileBrowser && (
+                <View style={styles.webViewContainer}>
+                  <WebView
+                    source={{ html: plaidLinkHtml }}
+                    onMessage={handleWebViewMessage}
+                    javaScriptEnabled={true}
+                    domStorageEnabled={true}
+                    style={styles.webView}
+                  />
+                </View>
+              )}
             </View>
           ) : (
             <View style={styles.errorContainer}>
@@ -389,6 +448,47 @@ const styles = StyleSheet.create({
   retryButtonText: {
     color: '#fff',
     fontSize: 16,
+    fontWeight: '600',
+  },
+  optionsContainer: {
+    flex: 1,
+    padding: 20,
+  },
+  optionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  optionIcon: {
+    marginRight: 12,
+  },
+  optionButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  orText: {
+    textAlign: 'center',
+    fontSize: 14,
+    marginVertical: 8,
+  },
+  subText: {
+    fontSize: 14,
+    textAlign: 'center',
+    marginTop: 8,
+    marginBottom: 20,
+  },
+  cancelButton: {
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  cancelButtonText: {
+    fontSize: 14,
     fontWeight: '600',
   },
 });

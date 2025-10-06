@@ -176,6 +176,87 @@ app.post('/api/get_account_data', async (req, res) => {
   }
 });
 
+app.get('/plaid-return', (req, res) => {
+  const { public_token, error } = req.query;
+  
+  res.send(`
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <title>Plaid Connection Complete</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+          body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            background: ${error ? '#fee2e2' : '#f0f9ff'};
+            color: ${error ? '#991b1b' : '#1e40af'};
+            padding: 20px;
+            text-align: center;
+          }
+          .icon {
+            font-size: 4rem;
+            margin-bottom: 1rem;
+          }
+          h1 {
+            margin-bottom: 1rem;
+          }
+          p {
+            font-size: 1.1rem;
+            line-height: 1.6;
+            max-width: 400px;
+          }
+          .button {
+            background: ${error ? '#dc2626' : '#2563eb'};
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-size: 16px;
+            margin-top: 20px;
+            cursor: pointer;
+          }
+        </style>
+      </head>
+      <body>
+        <div class="icon">${error ? '❌' : '✅'}</div>
+        <h1>${error ? 'Connection Failed' : 'Success!'}</h1>
+        <p>
+          ${error 
+            ? 'There was an issue connecting your account. Please try again.'
+            : 'Your account has been connected successfully! You can now return to the app.'
+          }
+        </p>
+        <p>
+          <strong>You can close this browser window and return to the app.</strong>
+        </p>
+        
+        <script>
+          // Store the result for the app to retrieve
+          const result = {
+            success: ${!error},
+            public_token: '${public_token || ''}',
+            error: '${error || ''}'
+          };
+          
+          // Try to communicate with the app via URL scheme (if supported)
+          setTimeout(() => {
+            if (result.success) {
+              // You could implement a custom URL scheme here
+              window.location.href = 'expensetracker://plaid-success?token=' + encodeURIComponent(result.public_token);
+            }
+          }, 2000);
+        </script>
+      </body>
+    </html>
+  `);
+});
+
 app.get('/', (req, res) => {
   res.send(`
     <!DOCTYPE html>
