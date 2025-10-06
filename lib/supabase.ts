@@ -6,8 +6,9 @@ import { Platform } from 'react-native';
 // Get environment variables from Constants.extra (which comes from app.config.js)
 const extra = Constants.expoConfig?.extra ?? Constants.easConfig?.extra ?? Constants.manifest2?.extra ?? Constants.manifest?.extra;
 
-const supabaseUrl = extra?.supabaseUrl || '';
-const supabaseAnonKey = extra?.supabaseAnonKey || '';
+// Try multiple sources for environment variables
+const supabaseUrl = extra?.supabaseUrl || process.env.SUPABASE_URL_EXPENSE || '';
+const supabaseAnonKey = extra?.supabaseAnonKey || process.env.SUPABASE_ANON_KEY_EXPENSE || '';
 
 // Debug logging
 console.log('Supabase config:', {
@@ -18,20 +19,13 @@ console.log('Supabase config:', {
 });
 
 if (!supabaseUrl || !supabaseAnonKey) {
-  console.error('❌ CRITICAL: Supabase not configured properly!');
-  console.error('Please add these to your Replit Secrets:');
-  console.error('- SUPABASE_URL_EXPENSE');
-  console.error('- SUPABASE_ANON_KEY_EXPENSE');
-
-  // Show user-friendly message
-  console.log('Missing Supabase environment variables. Please configure SUPABASE_URL_EXPENSE and SUPABASE_ANON_KEY_EXPENSE in your secrets.');
-  console.log('Current values:', {
+  console.warn('⚠️  Supabase environment variables not properly configured.');
+  console.warn('Add SUPABASE_URL_EXPENSE and SUPABASE_ANON_KEY_EXPENSE to your Replit Secrets.');
+  console.warn('Current values:', {
     supabaseUrl: supabaseUrl ? '[SET]' : '[MISSING]',
     supabaseAnonKey: supabaseAnonKey ? '[SET]' : '[MISSING]'
   });
-
-  // Throw error to prevent app from running with invalid config
-  throw new Error('Supabase environment variables not configured. Please check your Replit Secrets.');
+  console.warn('App will continue with placeholder values but Supabase features will not work.');
 }
 
 const webStorage = {
