@@ -16,9 +16,7 @@ import { useData } from '@/contexts/DataContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import AddExpenseModal from '@/components/modals/AddExpenseModal';
 import BatchCategorizationModal from '@/components/modals/BatchCategorizationModal';
-import PlaidLinkModal from '@/components/modals/PlaidLinkModal';
 import SyncProgressModal from '@/components/modals/SyncProgressModal';
-import AccountTypeSelectionModal, { AccountType } from '@/components/modals/AccountTypeSelectionModal';
 import {
   Category,
   Expense,
@@ -34,10 +32,7 @@ export default function ExpensesPage() {
   const [selectedPeriod, setSelectedPeriod] = useState('This Month');
   const [isAddExpenseModalOpen, setIsAddExpenseModalOpen] = useState(false);
   const [isBatchCategorizationModalOpen, setIsBatchCategorizationModalOpen] = useState(false);
-  const [isAccountTypeModalOpen, setIsAccountTypeModalOpen] = useState(false);
-  const [isPlaidLinkModalOpen, setIsPlaidLinkModalOpen] = useState(false);
   const [isSyncProgressModalOpen, setIsSyncProgressModalOpen] = useState(false);
-  const [selectedAccountType, setSelectedAccountType] = useState<AccountType | null>(null);
 
   const handleDeleteExpense = async (expenseId: string) => {
     Alert.alert(
@@ -95,20 +90,6 @@ export default function ExpensesPage() {
           <Text style={[styles.pageSubtitle, { color: theme.secondary }]}>Track and manage your spending</Text>
         </View>
         <View style={styles.headerRight}>
-          <TouchableOpacity 
-            style={[styles.headerButton, { backgroundColor: theme.card, borderColor: theme.border }]}
-            onPress={() => setIsAccountTypeModalOpen(true)}
-          >
-            <FontAwesome name="link" size={14} color={theme.foreground} />
-            <Text style={[styles.headerButtonText, { color: theme.foreground }]}>Connect Bank</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={[styles.headerButton, { backgroundColor: theme.card, borderColor: theme.border }]}
-            onPress={() => setIsSyncProgressModalOpen(true)}
-          >
-            <FontAwesome name="calendar" size={14} color={theme.foreground} />
-            <Text style={[styles.headerButtonText, { color: theme.foreground }]}>Sync Transactions</Text>
-          </TouchableOpacity>
           <TouchableOpacity 
             style={[styles.headerButton, styles.addButton, { backgroundColor: theme.primary }]}
             onPress={() => setIsAddExpenseModalOpen(true)}
@@ -179,9 +160,6 @@ export default function ExpensesPage() {
                         </Text>
                         <Text style={[styles.expenseCategory, { color: theme.secondary }]}>
                           {category?.name || 'Other'} • {new Date(expense.date).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: 'numeric' })}
-                          {expense.is_from_plaid && (
-                            <Text style={[styles.autoBadge, { color: theme.secondary }]}> • Auto-imported</Text>
-                          )}
                         </Text>
                       </View>
                     </View>
@@ -248,32 +226,6 @@ export default function ExpensesPage() {
         }}
         matchingTransactions={[]}
         category="Food"
-      />
-
-      <AccountTypeSelectionModal
-        visible={isAccountTypeModalOpen}
-        onClose={() => setIsAccountTypeModalOpen(false)}
-        onSelect={(accountType) => {
-          setSelectedAccountType(accountType);
-          setIsPlaidLinkModalOpen(true);
-        }}
-      />
-
-      <PlaidLinkModal
-        visible={isPlaidLinkModalOpen}
-        onClose={() => {
-          setIsPlaidLinkModalOpen(false);
-          setSelectedAccountType(null);
-        }}
-        onSuccess={(accountData) => {
-          Alert.alert(
-            'Success', 
-            `Bank account connected successfully!\n\nAccount: ${accountData.accountName}\nType: ${selectedAccountType}\nBalance: $${accountData.currentBalance?.toFixed(2) || '0.00'}`
-          );
-          setIsPlaidLinkModalOpen(false);
-          setSelectedAccountType(null);
-        }}
-        accountType={selectedAccountType}
       />
 
       <SyncProgressModal
