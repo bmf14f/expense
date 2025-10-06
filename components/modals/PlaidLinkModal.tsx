@@ -40,23 +40,9 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
   const [error, setError] = useState<string | null>(null);
   const [linkToken, setLinkToken] = useState<string | null>(null);
   
-  // Get dynamic server URL for Replit - works for both web and mobile
-  const getServerUrl = () => {
-    // For web, use window.location.origin
-    if (typeof window !== 'undefined' && window.location) {
-      return window.location.origin;
-    }
-    
-    // For React Native/Expo, use the Replit server URL
-    // This matches your server's BASE_URL logic
-    if (process.env.REPLIT_DEV_DOMAIN) {
-      return `https://${process.env.REPLIT_DEV_DOMAIN}`;
-    }
-    
-    // Fallback - you should update this with your actual Replit URL
-    return 'https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev';
-  };
-  const serverUrl = getServerUrl();
+  // Always use the combined server URL (port 5000) where Plaid API endpoints are hosted
+  // The Combined Server handles both serving the web app and providing API endpoints
+  const serverUrl = 'https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev';
 
   // Fetch link token when modal opens
   useEffect(() => {
@@ -70,6 +56,7 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
     setLoading(true);
     setError(null);
     try {
+      console.log(`Making request to: ${serverUrl}/api/plaid/link_token`);
       const response = await fetch(`${serverUrl}/api/plaid/link_token`, {
         method: 'POST',
         headers: {
@@ -77,6 +64,18 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
         },
         body: JSON.stringify({ userId, accountType: accountType || null }),
       });
+      
+      console.log('Response status:', response.status);
+      console.log('Response headers:', response.headers);
+      
+      // Check if response is JSON before parsing
+      const contentType = response.headers.get('content-type');
+      if (!contentType || !contentType.includes('application/json')) {
+        const text = await response.text();
+        console.error('Non-JSON response:', text);
+        throw new Error('Server returned invalid response. Please try again.');
+      }
+      
       const data = await response.json();
       if (response.ok && data.link_token) {
         setLinkToken(data.link_token);

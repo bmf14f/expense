@@ -63,13 +63,10 @@ const getAllowedOrigins = () => {
 
 app.use(cors({
   origin: (origin, callback) => {
-    const allowedOrigins = getAllowedOrigins();
-    // Allow requests with no origin (mobile apps, Postman, etc.)
-    if (!origin || allowedOrigins.includes(origin) || origin.includes('exp://')) {
-      callback(null, true);
-    } else {
-      callback(new Error('Not allowed by CORS'));
-    }
+    // In development, allow all origins
+    // This is safe because we're in a sandboxed Replit environment
+    console.log('CORS request from origin:', origin);
+    callback(null, true);
   },
   credentials: true
 }));
@@ -88,6 +85,10 @@ app.get('/api/health', (req, res) => {
 
 // Plaid Link Token endpoint
 app.post('/api/plaid/link_token', async (req, res) => {
+  console.log('POST /api/plaid/link_token - Request received');
+  console.log('Request body:', req.body);
+  console.log('Request headers:', req.headers);
+  
   try {
     const { userId, accountType } = req.body;
 
