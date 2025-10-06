@@ -1,4 +1,3 @@
-
 import 'dotenv/config';
 
 // Load environment variables
@@ -18,12 +17,7 @@ const getApiBaseUrl = () => {
 
 const API_BASE_URL = getApiBaseUrl();
 
-// Debug logging
-console.log('Environment variables in config:', {
-  SUPABASE_URL_EXPENSE: SUPABASE_URL_EXPENSE ? '[SET]' : '[MISSING]',
-  SUPABASE_ANON_KEY_EXPENSE: SUPABASE_ANON_KEY_EXPENSE ? '[SET]' : '[MISSING]',
-  API_BASE_URL
-});
+// Environment variables configured
 
 export default {
   expo: {
