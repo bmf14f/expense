@@ -5,6 +5,14 @@ import { Platform } from 'react-native';
 
 // Get environment variables from Constants.extra (which comes from app.config.js)
 const getEnvVar = (key: string) => {
+  // For web platform, try process.env first since .env should be loaded
+  if (Platform.OS === 'web' && typeof process !== 'undefined' && process.env) {
+    const envKey = key === 'supabaseUrl' ? 'SUPABASE_URL_EXPENSE' : 'SUPABASE_ANON_KEY_EXPENSE';
+    if (process.env[envKey]) {
+      return process.env[envKey];
+    }
+  }
+  
   // Try multiple sources in order of preference
   const sources = [
     Constants.expoConfig?.extra,
@@ -19,9 +27,9 @@ const getEnvVar = (key: string) => {
     }
   }
   
-  // For web platform, try additional sources
+  // For web platform, try additional sources as fallback
   if (Platform.OS === 'web') {
-    // Try accessing from global expo config first
+    // Try accessing from global expo config
     if (typeof window !== 'undefined' && (window as any).__EXPO_PUBLIC_CONFIG__?.[key]) {
       return (window as any).__EXPO_PUBLIC_CONFIG__[key];
     }
@@ -36,14 +44,6 @@ const getEnvVar = (key: string) => {
     for (const source of altSources) {
       if (source?.[key]) {
         return source[key];
-      }
-    }
-    
-    // Last resort: Try to get from process.env for web builds (if available)
-    if (typeof process !== 'undefined' && process.env) {
-      const envKey = key === 'supabaseUrl' ? 'SUPABASE_URL_EXPENSE' : 'SUPABASE_ANON_KEY_EXPENSE';
-      if (process.env[envKey]) {
-        return process.env[envKey];
       }
     }
   }

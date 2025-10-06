@@ -1,4 +1,5 @@
-import 'dotenv/config';
+// Import dotenv first
+require('dotenv').config();
 
 // Load environment variables
 const SUPABASE_URL_EXPENSE = process.env.SUPABASE_URL_EXPENSE;
