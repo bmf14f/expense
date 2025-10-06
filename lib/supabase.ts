@@ -21,9 +21,22 @@ const getEnvVar = (key: string) => {
   
   // For web platform, try additional sources
   if (Platform.OS === 'web') {
-    // Try accessing from global expo config
+    // Try accessing from global expo config first
     if (typeof window !== 'undefined' && (window as any).__EXPO_PUBLIC_CONFIG__?.[key]) {
       return (window as any).__EXPO_PUBLIC_CONFIG__[key];
+    }
+    
+    // Try direct access to Constants with different patterns
+    const altSources = [
+      (Constants as any).expoConfig?.extra,
+      (Constants as any).manifest?.extra,
+      (Constants as any).extra
+    ];
+    
+    for (const source of altSources) {
+      if (source?.[key]) {
+        return source[key];
+      }
     }
     
     // Last resort: Try to get from process.env for web builds (if available)

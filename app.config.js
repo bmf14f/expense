@@ -54,7 +54,11 @@ export default {
     web: {
       bundler: "metro",
       output: "static",
-      favicon: "./assets/images/favicon.png"
+      favicon: "./assets/images/favicon.png",
+      config: {
+        supabaseUrl: SUPABASE_URL_EXPENSE || '',
+        supabaseAnonKey: SUPABASE_ANON_KEY_EXPENSE || ''
+      }
     },
     plugins: [
       "expo-router"
