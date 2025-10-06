@@ -1,5 +1,4 @@
-
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -9,75 +8,95 @@ import {
   Dimensions,
   Alert,
   ActivityIndicator,
-} from 'react-native';
-import { useTheme } from '@/contexts/ThemeContext';
-import { useAuth } from '@/contexts/AuthContext';
-import { useData } from '@/contexts/DataContext';
-import { PieChart } from 'react-native-chart-kit';
-import AddExpenseModal from '@/components/modals/AddExpenseModal';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
+} from "react-native";
+import { useTheme } from "@/contexts/ThemeContext";
+import { useAuth } from "@/contexts/AuthContext";
+import { useData } from "@/contexts/DataContext";
+import { PieChart } from "react-native-chart-kit";
+import AddExpenseModal from "@/components/modals/AddExpenseModal";
+import FontAwesome from "@expo/vector-icons/FontAwesome";
 import {
   calculateCategoryBreakdown,
   Profile,
   Category,
   Expense,
-} from '@/lib/database';
+} from "@/lib/database";
 
 export default function Dashboard() {
   const { theme } = useTheme();
   const { user } = useAuth();
-  const { 
-    profile, 
-    categories, 
-    expenses, 
-    loading,
-    addExpense,
-  } = useData();
-  
+  const { profile, categories, expenses, loading, addExpense } = useData();
+
   const [isAddExpenseModalOpen, setIsAddExpenseModalOpen] = useState(false);
 
   if (loading) {
     return (
-      <View style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center' }]}>
+      <View
+        style={[
+          styles.container,
+          {
+            backgroundColor: theme.background,
+            justifyContent: "center",
+            alignItems: "center",
+          },
+        ]}
+      >
         <ActivityIndicator size="large" color={theme.primary} />
-        <Text style={[styles.loadingText, { color: theme.foreground }]}>Loading...</Text>
+        <Text style={[styles.loadingText, { color: theme.foreground }]}>
+          Loading...
+        </Text>
       </View>
     );
   }
 
   if (!profile) {
     return (
-      <View style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center' }]}>
-        <Text style={[styles.errorText, { color: theme.foreground }]}>Failed to load profile data</Text>
+      <View
+        style={[
+          styles.container,
+          {
+            backgroundColor: theme.background,
+            justifyContent: "center",
+            alignItems: "center",
+          },
+        ]}
+      >
+        <Text style={[styles.errorText, { color: theme.foreground }]}>
+          Failed to load profile data
+        </Text>
       </View>
     );
   }
 
-  const totalSpent = expenses.reduce((sum, expense) => 
-    !expense.exclude_from_budget ? sum + expense.amount : sum, 0
+  const totalSpent = expenses.reduce(
+    (sum, expense) =>
+      !expense.exclude_from_budget ? sum + expense.amount : sum,
+    0,
   );
   const remaining = profile.monthly_income - totalSpent;
   const budgetUsed = (totalSpent / profile.monthly_income) * 100;
 
   const categoryBreakdown = calculateCategoryBreakdown(expenses, categories);
-  const chartData = Object.entries(categoryBreakdown).map(([name, amount], index) => ({
-    name,
-    amount,
-    color: `hsl(${index * 60}, 70%, 60%)`,
-    legendFontColor: theme.foreground,
-    legendFontSize: 12,
-  }));
+  const chartData = Object.entries(categoryBreakdown).map(
+    ([name, amount], index) => ({
+      name,
+      amount,
+      color: `hsl(${index * 60}, 70%, 60%)`,
+      legendFontColor: theme.foreground,
+      legendFontSize: 12,
+    }),
+  );
 
   const getBudgetColor = () => {
-    if (budgetUsed >= 100) return 'hsl(0, 70%, 50%)';
-    if (budgetUsed >= 80) return 'hsl(42, 92%, 56%)';
+    if (budgetUsed >= 100) return "hsl(0, 70%, 50%)";
+    if (budgetUsed >= 80) return "hsl(42, 92%, 56%)";
     return theme.primary;
   };
 
-  const firstName = profile.full_name?.split(' ')[0] || 'User';
+  const firstName = profile.full_name?.split(" ")[0] || "User";
 
   return (
-    <ScrollView 
+    <ScrollView
       style={[styles.container, { backgroundColor: theme.background }]}
       contentContainerStyle={styles.contentContainer}
     >
@@ -94,40 +113,83 @@ export default function Dashboard() {
       </View>
 
       <View style={styles.overviewGrid}>
-        <View style={[styles.overviewCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          <Text style={[styles.overviewLabel, { color: theme.secondary }]}>Monthly Income</Text>
+        <View
+          style={[
+            styles.overviewCard,
+            { backgroundColor: theme.card, borderColor: theme.border },
+          ]}
+        >
+          <Text style={[styles.overviewLabel, { color: theme.secondary }]}>
+            Monthly Income
+          </Text>
           <Text style={[styles.overviewValue, { color: theme.primary }]}>
             ${profile.monthly_income.toFixed(2)}
           </Text>
         </View>
-        <View style={[styles.overviewCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          <Text style={[styles.overviewLabel, { color: theme.secondary }]}>Spent This Month</Text>
-          <Text style={[styles.overviewValue, { color: 'hsl(0, 70%, 50%)' }]}>
+        <View
+          style={[
+            styles.overviewCard,
+            { backgroundColor: theme.card, borderColor: theme.border },
+          ]}
+        >
+          <Text style={[styles.overviewLabel, { color: theme.secondary }]}>
+            Spent This Month
+          </Text>
+          <Text style={[styles.overviewValue, { color: "hsl(0, 70%, 50%)" }]}>
             ${totalSpent.toFixed(2)}
           </Text>
         </View>
-        <View style={[styles.overviewCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          <Text style={[styles.overviewLabel, { color: theme.secondary }]}>Remaining</Text>
-          <Text style={[styles.overviewValue, { color: remaining >= 0 ? theme.primary : 'hsl(0, 70%, 50%)' }]}>
+        <View
+          style={[
+            styles.overviewCard,
+            { backgroundColor: theme.card, borderColor: theme.border },
+          ]}
+        >
+          <Text style={[styles.overviewLabel, { color: theme.secondary }]}>
+            Remaining
+          </Text>
+          <Text
+            style={[
+              styles.overviewValue,
+              { color: remaining >= 0 ? theme.primary : "hsl(0, 70%, 50%)" },
+            ]}
+          >
             ${remaining.toFixed(2)}
           </Text>
         </View>
-        <View style={[styles.overviewCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          <Text style={[styles.overviewLabel, { color: theme.secondary }]}>Budget Used</Text>
+        <View
+          style={[
+            styles.overviewCard,
+            { backgroundColor: theme.card, borderColor: theme.border },
+          ]}
+        >
+          <Text style={[styles.overviewLabel, { color: theme.secondary }]}>
+            Budget Used
+          </Text>
           <Text style={[styles.overviewValue, { color: getBudgetColor() }]}>
             {budgetUsed.toFixed(1)}%
           </Text>
         </View>
       </View>
 
-      <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
-        <Text style={[styles.cardTitle, { color: theme.foreground }]}>Budget Progress</Text>
+      <View
+        style={[
+          styles.card,
+          { backgroundColor: theme.card, borderColor: theme.border },
+        ]}
+      >
+        <Text style={[styles.cardTitle, { color: theme.foreground }]}>
+          Budget Progress
+        </Text>
         <View style={styles.progressContainer}>
           <View style={[styles.progressBar, { backgroundColor: theme.border }]}>
             <View
               style={[
                 styles.progressFill,
-                { width: `${Math.min(budgetUsed, 100)}%`, backgroundColor: getBudgetColor() },
+                {
+                  width: `${Math.min(budgetUsed, 100)}%`,
+                  backgroundColor: getBudgetColor(),
+                },
               ]}
             />
           </View>
@@ -137,37 +199,65 @@ export default function Dashboard() {
         </View>
       </View>
 
-      <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
-        <Text style={[styles.cardTitle, { color: theme.foreground }]}>Recent Transactions</Text>
+      <View
+        style={[
+          styles.card,
+          { backgroundColor: theme.card, borderColor: theme.border },
+        ]}
+      >
+        <Text style={[styles.cardTitle, { color: theme.foreground }]}>
+          Recent Transactions
+        </Text>
         {expenses.slice(0, 5).map((expense) => {
-          const category = categories.find(cat => cat.id === expense.category_id);
+          const category = categories.find(
+            (cat) => cat.id === expense.category_id,
+          );
           return (
             <View key={expense.id} style={styles.transactionRow}>
               <View style={styles.transactionLeft}>
-                <Text style={[styles.transactionDescription, { color: theme.foreground }]}>
+                <Text
+                  style={[
+                    styles.transactionDescription,
+                    { color: theme.foreground },
+                  ]}
+                >
                   {expense.description}
                 </Text>
-                <Text style={[styles.transactionDate, { color: theme.secondary }]}>
-                  {category?.name || 'Other'} • {new Date(expense.date).toLocaleDateString()}
+                <Text
+                  style={[styles.transactionDate, { color: theme.secondary }]}
+                >
+                  {category?.name || "Other"} •{" "}
+                  {new Date(expense.date).toLocaleDateString()}
                 </Text>
               </View>
-              <Text style={[styles.transactionAmount, { color: theme.foreground }]}>
+              <Text
+                style={[styles.transactionAmount, { color: theme.foreground }]}
+              >
                 ${expense.amount.toFixed(2)}
               </Text>
             </View>
           );
         })}
         <TouchableOpacity style={styles.viewAllButton}>
-          <Text style={[styles.viewAllText, { color: theme.primary }]}>View all →</Text>
+          <Text style={[styles.viewAllText, { color: theme.primary }]}>
+            View all →
+          </Text>
         </TouchableOpacity>
       </View>
 
       {chartData.length > 0 && (
-        <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          <Text style={[styles.cardTitle, { color: theme.foreground }]}>Spending by Category</Text>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: theme.card, borderColor: theme.border },
+          ]}
+        >
+          <Text style={[styles.cardTitle, { color: theme.foreground }]}>
+            Spending by Category
+          </Text>
           <PieChart
             data={chartData}
-            width={Dimensions.get('window').width - 60}
+            width={Dimensions.get("window").width - 60}
             height={220}
             chartConfig={{
               color: (opacity = 1) => `rgba(26, 255, 146, ${opacity})`,
@@ -185,9 +275,11 @@ export default function Dashboard() {
         onClose={() => setIsAddExpenseModalOpen(false)}
         onSave={async (expenseData) => {
           if (!user) return;
-          
+
           try {
-            const categoryId = categories.find(cat => cat.name === expenseData.category)?.id;
+            const categoryId = categories.find(
+              (cat) => cat.name === expenseData.category,
+            )?.id;
             await addExpense({
               user_id: user.id,
               category_id: categoryId || null,
@@ -196,12 +288,12 @@ export default function Dashboard() {
               date: expenseData.date.toISOString(),
               exclude_from_budget: expenseData.excludeFromBudget || false,
             });
-            
-            Alert.alert('Success', 'Expense added successfully!');
+
+            Alert.alert("Success", "Expense added successfully!");
             setIsAddExpenseModalOpen(false);
           } catch (error) {
-            console.error('Error adding expense:', error);
-            Alert.alert('Error', 'Failed to add expense. Please try again.');
+            console.error("Error adding expense:", error);
+            Alert.alert("Error", "Failed to add expense. Please try again.");
           }
         }}
       />
@@ -217,16 +309,16 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     marginBottom: 20,
     paddingBottom: 15,
     borderBottomWidth: 1,
   },
   welcomeText: {
     fontSize: 24,
-    fontWeight: '700',
+    fontWeight: "700",
   },
   addButton: {
     paddingHorizontal: 20,
@@ -234,8 +326,8 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   addButtonText: {
-    color: '#fff',
-    fontWeight: '600',
+    color: "#fff",
+    fontWeight: "600",
   },
   card: {
     borderRadius: 12,
@@ -245,17 +337,17 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: "700",
     marginBottom: 15,
   },
   overviewGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
     marginBottom: 15,
   },
   overviewCard: {
-    width: '48%',
+    width: "48%",
     borderRadius: 12,
     borderWidth: 1,
     padding: 15,
@@ -267,7 +359,7 @@ const styles = StyleSheet.create({
   },
   overviewValue: {
     fontSize: 24,
-    fontWeight: '700',
+    fontWeight: "700",
   },
   progressContainer: {
     gap: 10,
@@ -275,30 +367,30 @@ const styles = StyleSheet.create({
   progressBar: {
     height: 12,
     borderRadius: 6,
-    overflow: 'hidden',
+    overflow: "hidden",
   },
   progressFill: {
-    height: '100%',
+    height: "100%",
     borderRadius: 6,
   },
   progressText: {
     fontSize: 14,
-    textAlign: 'center',
+    textAlign: "center",
   },
   transactionRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(0,0,0,0.05)',
+    borderBottomColor: "rgba(0,0,0,0.05)",
   },
   transactionLeft: {
     flex: 1,
   },
   transactionDescription: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: "600",
     marginBottom: 4,
   },
   transactionDate: {
@@ -306,15 +398,15 @@ const styles = StyleSheet.create({
   },
   transactionAmount: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: "700",
   },
   viewAllButton: {
     marginTop: 10,
-    alignItems: 'center',
+    alignItems: "center",
   },
   viewAllText: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   loadingText: {
     marginTop: 10,
@@ -322,6 +414,6 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 16,
-    textAlign: 'center',
+    textAlign: "center",
   },
 });
