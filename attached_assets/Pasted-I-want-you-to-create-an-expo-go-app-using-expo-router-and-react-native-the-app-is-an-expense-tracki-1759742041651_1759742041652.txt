@@ -1,0 +1,249 @@
+I want you to create an expo go app using expo router and react native. the app is an expense tracking app with all of the following pages/screens and their requirements. also the database is alraedy created and just needs to be connected to. also follow the styling guidlines for color, font and styles. 
+\Dashboard (/ - authenticated)
+Primary home page showing financial overview at a glance
+Key Sections:
+A. Header
+Welcome message with user's first name
+"Add Expense" button (opens modal)
+B. New Transactions Card (if any pending)
+Shows recently imported Plaid transactions awaiting review
+Each transaction has:
+Description, amount, date, auto-suggested category
+Category dropdown (can edit suggestion)
+Actions: Approve, Mark as Income, Exclude from Budget, Delete
+Batch categorization: If matching transactions exist, shows confirmation dialog
+Auto-categorization based on existing user-categorized expenses
+C. Budget Overview Cards (4 cards)
+Monthly Income: Total set income
+Spent This Month: Current month's expenses
+Remaining: Income - spending
+Budget Used: Percentage of budget consumed
+D. Budget Progress Bar
+Visual progress bar showing spending vs income
+Color-coded warnings (green → yellow → red)
+Days remaining in month
+Budget notifications when hitting 80% and 100%
+E. Recent Transactions
+Last 10 expenses with icons, descriptions, categories, dates
+"View all" link to Expenses page
+F. Spending by Category
+Pie chart visualization
+Category breakdown with color indicators and amounts
+
+3. Expenses Page (/expenses)
+Complete transaction management and history
+Features:
+A. Header & Controls
+"Add Expense" button
+"Connect Bank Account" button (opens Plaid integration)
+"Sync Transactions" button with date range selector
+B. Filtering
+Category filter: Dropdown to filter by specific category or "all"
+Search bar: Filter by transaction description
+Period filter: Dropdown with options:
+This Month
+Last Month
+Last 3 Months
+This Year
+C. Transaction List
+Grouped by month/year
+Each expense shows:
+Category icon and name
+Description
+Date
+"Auto-imported" badge if from Plaid
+Amount
+Edit button (opens edit modal)
+Delete button
+Infinite scroll: Load More button for pagination (50 items per page)
+D. Modals
+Add Expense Modal: Manual expense entry (amount, description, category, date)
+Edit Expense Modal: Modify existing expense details
+Sync Progress Dialog: Real-time progress during bank transaction import
+
+4. Insights Page (/insights)
+Analytics and spending patterns with AI-powered insights
+Features:
+A. Date Range Selector
+Custom start/end date inputs
+Quick filters: "This Month", "This Year"
+Real-time data refresh when dates change
+B. Metrics Cards (4 cards)
+Total Spending: Sum for selected period
+Monthly Income: User's set income
+Remaining Budget: Income minus spending (color-coded)
+Spending Rate: Percentage or daily average
+C. Account Balances (if connected)
+Shows current balances from all Plaid-connected accounts
+Color-coded by account type (checking, savings, credit, loan, investment)
+Last sync timestamp
+Account masks (e.g., ****1234)
+D. Monthly Spending Trend
+Bar chart showing spending history by month
+Hover shows exact amounts
+Visual comparison across months
+E. Category Breakdown
+Pie Chart: Visual distribution of spending
+Category List: All categories with:
+Color indicator
+Category name (inline editing available)
+Amount spent
+Percentage of total
+Edit/Delete buttons
+F. AI-Generated Insights
+Powered by XAI (Grok model)
+3-5 personalized spending insights
+Examples: "You're spending 59% more on Food than Transport"
+Icon and color-coded badges
+
+5. Settings Page (/settings)
+Account configuration and integrations
+Sections:
+A. Profile
+Profile picture or initials
+Full name and email
+Sign Out button
+B. Monthly Income
+Input field to set after-tax monthly income
+Used for budget calculations
+Update button
+C. Connected Bank Accounts
+List of all Plaid-connected accounts showing:
+Account type icon (bank or credit card)
+Account name
+Masked account number (••••1234)
+Last sync date
+Disconnect button
+"Connect New Account" button (opens Plaid Link)
+"Select Date Range" button for custom sync periods
+"Sync Transactions" button with real-time progress
+D. Expense Categories
+Grid display of all categories with color indicators
+Default category badges
+"Add Custom Category" button
+Category management (edit names, delete unused)
+E. Notifications (UI only - not functional)
+Budget Alerts toggle (80% and 100% warnings)
+Transaction Sync toggle
+
+Key Features & Functionality
+Authentication
+Replit Auth with OpenID Connect
+Session-based authentication
+Auto-redirect to login if unauthorized
+Bank Integration (Plaid)
+Connect multiple bank accounts
+Real-time transaction sync with Server-Sent Events (SSE)
+Custom date range selection for imports
+Account balance tracking
+Transaction auto-import with pending review
+Expense Management
+Manual expense entry
+Edit/delete expenses
+Category assignment
+Exclude from budget option
+Mark as income
+Date-based filtering
+Auto-Categorization System
+Two-tier logic:
+Check exclusion rules (if transaction matches, exclude from budget)
+Match against existing user-categorized expenses (fuzzy description matching)
+No AI for categorization - only uses existing patterns
+Batch categorization: When categorizing one transaction, prompts user to apply to all matching descriptions
+Confirmation dialog shows list of matching transactions
+Analytics & Insights
+AI-powered spending insights (XAI/Grok)
+Category breakdown with pie charts
+Monthly trend analysis
+Budget tracking with warnings
+Account balance monitoring
+Budget Monitoring
+Real-time budget percentage calculation
+Push notifications at 80% and 100% thresholds
+Visual progress indicators
+Days remaining tracking
+Period Filtering
+This Month
+Last Month
+Last 3 Months
+This Year
+Custom date ranges (on Insights page)
+Infinite Scroll
+Pagination on Expenses page
+50 items per page
+Load More button
+
+Navigation
+Desktop: Sidebar (left side)
+Dashboard
+Expenses
+Insights
+Settings
+User profile at top
+Mobile: Bottom Nav Bar
+Dashboard icon
+Expenses icon
+Insights icon
+Settings icon
+Active state highlighting
+
+Modals & Dialogs
+Add Expense Modal: Create new expense manually
+Edit Expense Modal: Modify existing expense
+Add Category Modal: Create custom category with color picker
+Plaid Link: Bank connection flow
+Batch Category Confirmation: Shows matching transactions when categorizing
+Exclude Confirmation: Ask to create rule for exclusion
+Sync Progress: Real-time transaction import status
+Date Range Selector: Custom sync date selection
+
+Data Models
+Users: id, email, firstName, lastName, profileImageUrl, monthlyIncome
+Expenses: id, userId, amount, description, category, date, isFromPlaid, excludeFromBudget
+Pending Transactions: id, userId, amount, description, suggestedCategory, date, status
+Categories: id, userId, name, color, isDefault
+Bank Accounts: id, userId, plaidAccessToken, accountName, accountType, mask, currentBalance, lastSyncAt
+Exclusion Rules: id, userId, descriptionPattern, isActive
+
+Colors/Styles/Fonts:
+Light Theme Colors:
+Background: hsl(70.91, 21.57%, 90%) - A warm, light beige
+Foreground: hsl(0, 0%, 8.24%) - Dark text
+Primary: hsl(165.65, 26.44%, 65.88%) - Teal-green accent
+Secondary: hsl(0, 0%, 8.24%) - Dark gray
+Card: hsl(180, 6.6667%, 97.0588%) - Very light gray-blue
+Border: hsl(35, 10.53%, 77.65%) - Light brown-gray
+Accent: hsl(292.13, 48.03%, 75.1%) - Light purple
+Dark Theme Colors:
+Background: hsl(0, 0%, 0%) - Pure black
+Foreground: hsl(200, 6.6667%, 91.1765%) - Light blue-gray text
+Primary: hsl(203.7736, 87.6033%, 52.5490%) - Bright blue accent
+Secondary: hsl(195.0000, 15.3846%, 94.9020%) - Very light blue-gray
+Card: hsl(228, 9.8039%, 10%) - Very dark blue-gray
+Border: hsl(210, 5.2632%, 14.9020%) - Dark blue-gray
+Accent: hsl(205.7143, 70%, 7.8431%) - Dark blue
+Typography:
+Sans: Inter (primary), system fallbacks
+Serif: Source Serif Pro, Georgia fallbacks
+Mono: IBM Plex Mono, Menlo fallbacks
+Chart Colors:
+Chart 1: hsl(203.8863, 88.2845%, 53.1373%) - Blue
+Chart 2: hsl(159.7826, 100%, 36.0784%) - Green
+Chart 3: hsl(42.0290, 92.8251%, 56.2745%) - Yellow
+Chart 4: hsl(147.1429, 78.5047%, 41.9608%) - Dark green
+Chart 5: hsl(341.4894, 75.2000%, 50.9804%) - Pink
+Border Radius:
+Base radius: 0.875rem (light) / 1.3rem (dark)
+Large: var(--radius)
+Medium: calc(var(--radius) - 2px)
+Small: calc(var(--radius) - 4px)
+Sidebar Colors:
+Sidebar background: Matches card color
+Sidebar primary: Blue accent color
+Sidebar accent: Light background variation
+Theme Implementation:
+Uses CSS custom properties (variables) for dynamic theming
+Tailwind CSS integration with custom color mappings
+Dark mode toggle via .dark class
+Responsive design considerations built in
+
