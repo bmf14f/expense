@@ -16,25 +16,9 @@ const supabaseAnonKey = extra?.supabaseAnonKey ||
                        Constants.manifest?.extra?.supabaseAnonKey || 
                        '';
 
-// Debug logging
-console.log('Supabase config debug:', {
-  platform: Platform.OS,
-  extra: extra,
-  extraKeys: extra ? Object.keys(extra) : 'None',
-  rawSupabaseUrl: extra?.supabaseUrl,
-  rawSupabaseKey: extra?.supabaseAnonKey,
-  finalUrl: supabaseUrl ? '[SET]' : '[MISSING]',
-  finalKey: supabaseAnonKey ? '[SET]' : '[MISSING]'
-});
-
+// Only show warning if both values are missing (fallback safety)
 if (!supabaseUrl || !supabaseAnonKey) {
-  console.warn('⚠️  Supabase environment variables not properly configured.');
-  console.warn('Add SUPABASE_URL_EXPENSE and SUPABASE_ANON_KEY_EXPENSE to your Replit Secrets.');
-  console.warn('Current values:', {
-    supabaseUrl: supabaseUrl ? '[SET]' : '[MISSING]',
-    supabaseAnonKey: supabaseAnonKey ? '[SET]' : '[MISSING]'
-  });
-  console.warn('App will continue with placeholder values but Supabase features will not work.');
+  console.warn('⚠️  Supabase configuration incomplete - some features may not work properly');
 }
 
 const webStorage = {
