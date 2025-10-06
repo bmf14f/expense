@@ -14,7 +14,23 @@ import { useTheme } from '@/contexts/ThemeContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { WebView } from 'react-native-webview';
 
-import { PlaidLink, LinkSuccess, LinkExit, LinkLogLevel } from 'react-native-plaid-link-sdk';
+// Only import Plaid SDK on native platforms
+let PlaidLink: any;
+let LinkSuccess: any;
+let LinkExit: any;
+let LinkLogLevel: any;
+
+if (Platform.OS !== 'web') {
+  try {
+    const PlaidSDK = require('react-native-plaid-link-sdk');
+    PlaidLink = PlaidSDK.PlaidLink;
+    LinkSuccess = PlaidSDK.LinkSuccess;
+    LinkExit = PlaidSDK.LinkExit;
+    LinkLogLevel = PlaidSDK.LinkLogLevel;
+  } catch (e) {
+    console.log('Plaid SDK not available for this platform');
+  }
+}
 
 type PlaidLinkModalProps = {
   visible: boolean;
@@ -282,11 +298,11 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
                   Connect Bank Account
                 </Text>
               </TouchableOpacity>
-            ) : (
+            ) : PlaidLink ? (
               <PlaidLink
                 tokenConfig={{
                   token: linkToken,
-                  logLevel: LinkLogLevel.ERROR,
+                  logLevel: LinkLogLevel?.ERROR || 'ERROR',
                 }}
                 onSuccess={handleLinkSuccess}
                 onExit={handleLinkExit}
@@ -300,6 +316,16 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
                   </Text>
                 </TouchableOpacity>
               </PlaidLink>
+            ) : (
+              <TouchableOpacity 
+                style={[styles.connectButton, { backgroundColor: theme.primary }]}
+                onPress={handleConnectAccount}
+              >
+                <FontAwesome name="bank" size={16} color="#fff" />
+                <Text style={styles.connectButtonText}>
+                  Connect Bank Account
+                </Text>
+              </TouchableOpacity>
             )
           ) : (
             <TouchableOpacity 
@@ -396,11 +422,18 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     marginBottom: 16,
     minWidth: 250,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    ...Platform.select({
+      web: {
+        boxShadow: '0px 2px 4px rgba(0, 0, 0, 0.1)',
+      },
+      default: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.1,
+        shadowRadius: 4,
+        elevation: 3,
+      },
+    }),
   },
   retryButton: {
     flexDirection: 'row',
