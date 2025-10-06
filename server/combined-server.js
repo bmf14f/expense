@@ -141,7 +141,7 @@ app.post('/api/plaid/link_token', async (req, res) => {
 
 // Plaid Link HTML page
 app.get('/api/plaid/link', (req, res) => {
-  const { userId, accountType, mobile } = req.query;
+  const { userId, accountType } = req.query;
 
   const html = `
     <!DOCTYPE html>
@@ -202,8 +202,6 @@ app.get('/api/plaid/link', (req, res) => {
         // Check if we're in mobile direct navigation mode
         const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
         const returnData = sessionStorage.getItem('plaidReturnData');
-        const mobileParam = '${mobile}';
-        const isMobileApp = mobileParam === 'true';
         
         // Get link token
         fetch('/api/plaid/link_token', {
@@ -241,7 +239,7 @@ app.get('/api/plaid/link', (req, res) => {
                 };
                 window.opener.postMessage(message, '*');
                 window.close();
-              } else if ((isMobile && returnData) || isMobileApp) {
+              } else if (isMobile && returnData) {
                 // For mobile direct navigation, exchange token and redirect
                 fetch('/api/plaid/exchange_public_token', {
                   method: 'POST',
@@ -255,25 +253,13 @@ app.get('/api/plaid/link', (req, res) => {
                 })
                 .then(response => response.json())
                 .then(result => {
-                  if (isMobileApp) {
-                    // Show success page for mobile app users
-                    document.body.innerHTML = \`
-                      <div style="text-align: center; padding: 40px; font-family: -apple-system, BlinkMacSystemFont, sans-serif;">
-                        <h2>✅ Account Connected Successfully!</h2>
-                        <p>Your bank account has been connected. You can now return to the app.</p>
-                        <p><strong>\${result.accounts.length} account(s) connected</strong></p>
-                        <button onclick="window.close()" style="background-color: #007bff; color: white; border: none; padding: 12px 24px; border-radius: 8px; font-size: 16px; margin-top: 20px; cursor: pointer;">Close Tab</button>
-                      </div>
-                    \`;
-                  } else {
-                    // Store success data and redirect back for web
-                    sessionStorage.setItem('plaidSuccess', JSON.stringify({
-                      success: true,
-                      accounts: result.accounts
-                    }));
-                    const parsedReturnData = JSON.parse(returnData);
-                    window.location.href = parsedReturnData.returnUrl;
-                  }
+                  // Store success data and redirect back
+                  sessionStorage.setItem('plaidSuccess', JSON.stringify({
+                    success: true,
+                    accounts: result.accounts
+                  }));
+                  const parsedReturnData = JSON.parse(returnData);
+                  window.location.href = parsedReturnData.returnUrl;
                 })
                 .catch(error => {
                   console.error('Exchange error:', error);

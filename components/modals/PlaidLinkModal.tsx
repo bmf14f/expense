@@ -9,7 +9,6 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
-  Linking,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
@@ -135,40 +134,13 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
         }, 1000);
       }
     } else {
-      // For React Native (iPhone/Android), open Safari with Plaid link
-      setLoading(true);
-      setError(null);
-
-      const plaidLinkUrl = `${serverUrl}/api/plaid/link?userId=${userId}${accountType ? `&accountType=${accountType}` : ''}&mobile=true`;
-      
-      try {
-        const supported = await Linking.canOpenURL(plaidLinkUrl);
-        if (supported) {
-          await Linking.openURL(plaidLinkUrl);
-          
-          // Show instructions to user
-          Alert.alert(
-            'Opening Safari', 
-            'You will now be taken to Safari to securely connect your bank account. After completing the connection, return to this app.',
-            [
-              { 
-                text: 'OK',
-                onPress: () => {
-                  setLoading(false);
-                  onClose(); // Close the modal since they're going to Safari
-                }
-              }
-            ]
-          );
-        } else {
-          setError('Cannot open browser. Please try again.');
-          setLoading(false);
-        }
-      } catch (error) {
-        console.error('Error opening Plaid link:', error);
-        setError('Failed to open browser. Please try again.');
-        setLoading(false);
-      }
+      // React Native doesn't support location.href navigation
+      setError('Bank account connection is only available on the web version. Please use a web browser to connect your accounts.');
+      Alert.alert(
+        'Web Only Feature', 
+        'Bank account connection is currently only available on the web version. Please open this app in a web browser to connect your accounts.',
+        [{ text: 'OK' }]
+      );
     }
   };
 
@@ -199,8 +171,8 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
           </Text>
 
           {Platform.OS !== 'web' && (
-            <Text style={[styles.mobileInfoText, { color: theme.secondary }]}>
-              You'll be taken to Safari to securely connect your account, then return to this app.
+            <Text style={[styles.webOnlyText, { color: theme.secondary }]}>
+              Note: Account connection is currently only available on the web version.
             </Text>
           )}
 
@@ -230,7 +202,7 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
               <>
                 <FontAwesome name="bank" size={16} color="#fff" />
                 <Text style={styles.connectButtonText}>
-                  {Platform.OS === 'web' ? 'Open Plaid Connection' : 'Open in Safari'}
+                  {Platform.OS === 'web' ? 'Open Plaid Connection' : 'Use Web Version'}
                 </Text>
               </>
             )}
@@ -280,7 +252,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     lineHeight: 24,
   },
-  mobileInfoText: {
+  webOnlyText: {
     fontSize: 14,
     textAlign: 'center',
     marginBottom: 24,
