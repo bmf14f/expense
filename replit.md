@@ -29,7 +29,7 @@ Preferred communication style: Simple, everyday language.
 - AsyncStorage for persistent data storage
 
 **Component Architecture**:
-- Modular modal components for user interactions (AddExpenseModal, BatchCategorizationModal, SyncProgressModal)
+- Modular modal components for user interactions (AddExpenseModal)
 - Reusable themed components (Text, View) that automatically adapt to current theme
 - Icon system using FontAwesome and Expo vector icons
 
@@ -82,7 +82,6 @@ Preferred communication style: Simple, everyday language.
 - **React Navigation**: Native navigation primitives
 - **React Native Chart Kit**: Data visualization (pie charts, bar charts)
 - **React Native SVG**: SVG rendering for charts
-- **React Native WebView**: WebView component for embedded content
 - **React Native Gesture Handler & Reanimated**: Touch interactions and animations
 - **AsyncStorage**: Local data persistence
 - **Radix UI**: Dialog/modal primitives (for web compatibility)
@@ -132,11 +131,21 @@ Preferred communication style: Simple, everyday language.
 
 ## Recent Changes (October 2025)
 
-### Plaid Integration Removal (October 6, 2025)
-- **Removed all Plaid integration code**: Cleaned up server endpoints, modal components, and UI references
-- **Simplified server**: Combined server now only handles Expo Metro proxying
-- **Cleaned up UI**: Removed "Connect Bank" button and account type selection modals from expenses screen
-- **Uninstalled dependencies**: Removed plaid npm package
+### Complete Codebase Cleanup (October 6, 2025)
+- **Plaid Integration Removal**: 
+  - Removed all Plaid integration code (server endpoints, modal components, UI references)
+  - Simplified server to only handle Expo Metro proxying
+  - Removed "Connect Bank" button and account type selection modals from expenses screen
+  - Uninstalled plaid and react-native-webview packages
+
+- **Legacy Code Cleanup** (~400+ lines removed):
+  - Deleted unused Expo template files (EditScreenInfo.tsx, ExternalLink.tsx, StyledText.tsx, modal.tsx)
+  - Removed BankAccount and PendingTransaction interfaces from database layer (~103 lines)
+  - Removed pending transaction feature from dashboard (~109 lines)
+  - Deleted unused modal components (BatchCategorizationModal.tsx, SyncProgressModal.tsx)
+  - Cleaned up is_from_plaid and plaid_transaction_id references from expense creation
+
+- **Result**: Cleaner, more maintainable codebase focused on manual expense tracking with AI insights
 
 ### Dynamic URL Management
 - Server and frontend both use `REPLIT_DEV_DOMAIN` for consistency
