@@ -7,14 +7,21 @@ import {
   TouchableOpacity,
   TextInput,
   Image,
+  Alert,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { mockUser, mockCategories, mockBankAccounts } from '@/constants/mockData';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import AddCategoryModal from '@/components/modals/AddCategoryModal';
+import PlaidLinkModal from '@/components/modals/PlaidLinkModal';
+import SyncProgressModal from '@/components/modals/SyncProgressModal';
 
 export default function SettingsPage() {
   const { theme, isDark, toggleTheme } = useTheme();
   const [monthlyIncome, setMonthlyIncome] = useState(mockUser.monthlyIncome.toString());
+  const [isAddCategoryModalOpen, setIsAddCategoryModalOpen] = useState(false);
+  const [isPlaidLinkModalOpen, setIsPlaidLinkModalOpen] = useState(false);
+  const [isSyncProgressModalOpen, setIsSyncProgressModalOpen] = useState(false);
 
   const getInitials = (firstName: string, lastName: string) => {
     return `${firstName[0]}${lastName[0]}`.toUpperCase();
@@ -120,11 +127,17 @@ export default function SettingsPage() {
             </Text>
           </View>
         ))}
-        <TouchableOpacity style={[styles.addAccountButton, { backgroundColor: theme.primary }]}>
+        <TouchableOpacity 
+          style={[styles.addAccountButton, { backgroundColor: theme.primary }]}
+          onPress={() => setIsPlaidLinkModalOpen(true)}
+        >
           <FontAwesome name="plus" size={16} color="#fff" />
           <Text style={styles.addAccountText}>Connect New Account</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={[styles.syncButton, { borderColor: theme.border }]}>
+        <TouchableOpacity 
+          style={[styles.syncButton, { borderColor: theme.border }]}
+          onPress={() => setIsSyncProgressModalOpen(true)}
+        >
           <FontAwesome name="refresh" size={16} color={theme.primary} />
           <Text style={[styles.syncButtonText, { color: theme.primary }]}>Sync Transactions</Text>
         </TouchableOpacity>
@@ -150,7 +163,10 @@ export default function SettingsPage() {
             </View>
           ))}
         </View>
-        <TouchableOpacity style={[styles.addCategoryButton, { borderColor: theme.border }]}>
+        <TouchableOpacity 
+          style={[styles.addCategoryButton, { borderColor: theme.border }]}
+          onPress={() => setIsAddCategoryModalOpen(true)}
+        >
           <FontAwesome name="plus" size={16} color={theme.primary} />
           <Text style={[styles.addCategoryText, { color: theme.primary }]}>Add Custom Category</Text>
         </TouchableOpacity>
@@ -171,6 +187,29 @@ export default function SettingsPage() {
           <FontAwesome name="toggle-off" size={28} color={theme.border} />
         </View>
       </View>
+
+      <AddCategoryModal
+        visible={isAddCategoryModalOpen}
+        onClose={() => setIsAddCategoryModalOpen(false)}
+        onSave={(category) => {
+          Alert.alert('Success', 'Category created successfully!');
+          setIsAddCategoryModalOpen(false);
+        }}
+      />
+
+      <PlaidLinkModal
+        visible={isPlaidLinkModalOpen}
+        onClose={() => setIsPlaidLinkModalOpen(false)}
+        onSuccess={() => {
+          Alert.alert('Success', 'Bank account connected successfully!');
+          setIsPlaidLinkModalOpen(false);
+        }}
+      />
+
+      <SyncProgressModal
+        visible={isSyncProgressModalOpen}
+        onClose={() => setIsSyncProgressModalOpen(false)}
+      />
     </ScrollView>
   );
 }

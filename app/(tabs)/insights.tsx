@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   ScrollView,
   TouchableOpacity,
   Dimensions,
+  ActivityIndicator,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import {
@@ -18,10 +19,13 @@ import {
 import { BarChart, PieChart } from 'react-native-chart-kit';
 import { chartColors } from '@/constants/Theme';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { generateSpendingInsights } from '@/utils/aiInsights';
 
 export default function InsightsPage() {
   const { theme } = useTheme();
   const [dateRange, setDateRange] = useState('This Month');
+  const [aiInsights, setAiInsights] = useState<Array<{id: string; text: string; icon: string; color: string}>>([]);
+  const [isLoadingInsights, setIsLoadingInsights] = useState(false);
 
   const totalSpent = mockExpenses.reduce((sum, expense) => 
     !expense.excludeFromBudget ? sum + expense.amount : sum, 0
@@ -47,26 +51,26 @@ export default function InsightsPage() {
     legendFontSize: 12,
   }));
 
-  const aiInsights = [
-    {
-      id: '1',
-      text: "You're spending 59% more on Food than Transport this month",
-      icon: 'lightbulb-o',
-      color: chartColors[0],
-    },
-    {
-      id: '2',
-      text: 'Your daily spending average is $10.78, which is 15% lower than last month',
-      icon: 'trending-down',
-      color: chartColors[1],
-    },
-    {
-      id: '3',
-      text: 'Entertainment spending spiked 40% in the last week',
-      icon: 'exclamation-triangle',
-      color: chartColors[4],
-    },
-  ];
+  useEffect(() => {
+    const loadInsights = async () => {
+      setIsLoadingInsights(true);
+      try {
+        const insights = await generateSpendingInsights(mockExpenses, mockUser.monthlyIncome);
+        setAiInsights(insights as any);
+      } catch (error) {
+        setAiInsights([{
+          id: '1',
+          text: 'Unable to generate AI insights. Please check your XAI_API_KEY.',
+          icon: 'exclamation-circle',
+          color: chartColors[0],
+        }]);
+      } finally {
+        setIsLoadingInsights(false);
+      }
+    };
+    
+    loadInsights();
+  }, []);
 
   return (
     <ScrollView
@@ -214,14 +218,23 @@ export default function InsightsPage() {
         <Text style={[styles.subtitle, { color: theme.secondary }]}>
           Powered by XAI (Grok)
         </Text>
-        {aiInsights.map((insight) => (
-          <View key={insight.id} style={[styles.insightRow, { borderColor: theme.border }]}>
-            <FontAwesome name={insight.icon} size={20} color={insight.color} />
-            <Text style={[styles.insightText, { color: theme.foreground }]}>
-              {insight.text}
+        {isLoadingInsights ? (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color={theme.primary} />
+            <Text style={[styles.loadingText, { color: theme.secondary }]}>
+              Generating insights...
             </Text>
           </View>
-        ))}
+        ) : (
+          aiInsights.map((insight) => (
+            <View key={insight.id} style={[styles.insightRow, { borderColor: theme.border }]}>
+              <FontAwesome name={insight.icon} size={20} color={insight.color} />
+              <Text style={[styles.insightText, { color: theme.foreground }]}>
+                {insight.text}
+              </Text>
+            </View>
+          ))
+        )}
       </View>
     </ScrollView>
   );
@@ -364,5 +377,14 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     lineHeight: 20,
+  },
+  loadingContainer: {
+    padding: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadingText: {
+    marginTop: 10,
+    fontSize: 14,
   },
 });

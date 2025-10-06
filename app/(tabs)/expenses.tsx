@@ -6,16 +6,25 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
+  Alert,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { mockExpenses, mockCategories } from '@/constants/mockData';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import AddExpenseModal from '@/components/modals/AddExpenseModal';
+import BatchCategorizationModal from '@/components/modals/BatchCategorizationModal';
+import PlaidLinkModal from '@/components/modals/PlaidLinkModal';
+import SyncProgressModal from '@/components/modals/SyncProgressModal';
 
 export default function ExpensesPage() {
   const { theme } = useTheme();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedPeriod, setSelectedPeriod] = useState('This Month');
+  const [isAddExpenseModalOpen, setIsAddExpenseModalOpen] = useState(false);
+  const [isBatchCategorizationModalOpen, setIsBatchCategorizationModalOpen] = useState(false);
+  const [isPlaidLinkModalOpen, setIsPlaidLinkModalOpen] = useState(false);
+  const [isSyncProgressModalOpen, setIsSyncProgressModalOpen] = useState(false);
 
   const filteredExpenses = mockExpenses.filter((expense) => {
     const matchesSearch = expense.description.toLowerCase().includes(searchQuery.toLowerCase());
@@ -35,13 +44,22 @@ export default function ExpensesPage() {
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={[styles.header, { backgroundColor: theme.card, borderBottomColor: theme.border }]}>
-        <TouchableOpacity style={[styles.button, { backgroundColor: theme.primary }]}>
+        <TouchableOpacity 
+          style={[styles.button, { backgroundColor: theme.primary }]}
+          onPress={() => setIsAddExpenseModalOpen(true)}
+        >
           <Text style={styles.buttonText}>+ Add Expense</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={[styles.button, { backgroundColor: theme.accent }]}>
+        <TouchableOpacity 
+          style={[styles.button, { backgroundColor: theme.accent }]}
+          onPress={() => setIsPlaidLinkModalOpen(true)}
+        >
           <Text style={styles.buttonText}>Connect Bank</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={[styles.button, { backgroundColor: theme.primary }]}>
+        <TouchableOpacity 
+          style={[styles.button, { backgroundColor: theme.primary }]}
+          onPress={() => setIsSyncProgressModalOpen(true)}
+        >
           <Text style={styles.buttonText}>Sync Transactions</Text>
         </TouchableOpacity>
       </View>
@@ -143,6 +161,38 @@ export default function ExpensesPage() {
           </TouchableOpacity>
         )}
       </ScrollView>
+
+      <AddExpenseModal
+        visible={isAddExpenseModalOpen}
+        onClose={() => setIsAddExpenseModalOpen(false)}
+        onSave={(expense) => {
+          Alert.alert('Success', 'Expense added successfully!');
+          setIsAddExpenseModalOpen(false);
+        }}
+      />
+
+      <BatchCategorizationModal
+        visible={isBatchCategorizationModalOpen}
+        onClose={() => setIsBatchCategorizationModalOpen(false)}
+        onApply={() => {
+          Alert.alert('Success', 'Categories updated successfully!');
+          setIsBatchCategorizationModalOpen(false);
+        }}
+      />
+
+      <PlaidLinkModal
+        visible={isPlaidLinkModalOpen}
+        onClose={() => setIsPlaidLinkModalOpen(false)}
+        onSuccess={() => {
+          Alert.alert('Success', 'Bank account connected successfully!');
+          setIsPlaidLinkModalOpen(false);
+        }}
+      />
+
+      <SyncProgressModal
+        visible={isSyncProgressModalOpen}
+        onClose={() => setIsSyncProgressModalOpen(false)}
+      />
     </View>
   );
 }

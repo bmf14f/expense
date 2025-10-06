@@ -6,13 +6,17 @@ import {
   ScrollView,
   TouchableOpacity,
   Dimensions,
+  Alert,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { mockUser, mockExpenses, mockPendingTransactions, calculateCategoryBreakdown } from '@/constants/mockData';
 import { PieChart } from 'react-native-chart-kit';
+import AddExpenseModal from '@/components/modals/AddExpenseModal';
 
 export default function Dashboard() {
   const { theme } = useTheme();
+  const [isAddExpenseModalOpen, setIsAddExpenseModalOpen] = useState(false);
+  const [pendingTransactions, setPendingTransactions] = useState(mockPendingTransactions);
 
   const totalSpent = mockExpenses.reduce((sum, expense) => 
     !expense.excludeFromBudget ? sum + expense.amount : sum, 0
@@ -46,17 +50,18 @@ export default function Dashboard() {
         </Text>
         <TouchableOpacity
           style={[styles.addButton, { backgroundColor: theme.primary }]}
+          onPress={() => setIsAddExpenseModalOpen(true)}
         >
           <Text style={styles.addButtonText}>+ Add Expense</Text>
         </TouchableOpacity>
       </View>
 
-      {mockPendingTransactions.length > 0 && (
+      {pendingTransactions.length > 0 && (
         <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
           <Text style={[styles.cardTitle, { color: theme.foreground }]}>
-            New Transactions ({mockPendingTransactions.length})
+            New Transactions ({pendingTransactions.length})
           </Text>
-          {mockPendingTransactions.map((transaction) => (
+          {pendingTransactions.map((transaction) => (
             <View key={transaction.id} style={styles.pendingTransaction}>
               <View style={styles.transactionInfo}>
                 <Text style={[styles.transactionDescription, { color: theme.foreground }]}>
@@ -70,13 +75,37 @@ export default function Dashboard() {
                 Suggested: {transaction.suggestedCategory}
               </Text>
               <View style={styles.transactionActions}>
-                <TouchableOpacity style={[styles.actionButton, { backgroundColor: theme.primary }]}>
+                <TouchableOpacity 
+                  style={[styles.actionButton, { backgroundColor: theme.primary }]}
+                  onPress={() => {
+                    Alert.alert('Success', 'Transaction approved and added to expenses');
+                    setPendingTransactions(prev => prev.filter(t => t.id !== transaction.id));
+                  }}
+                >
                   <Text style={styles.actionButtonText}>Approve</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.actionButton, { backgroundColor: theme.accent }]}>
+                <TouchableOpacity 
+                  style={[styles.actionButton, { backgroundColor: theme.accent }]}
+                  onPress={() => {
+                    Alert.alert('Success', 'Transaction excluded from budget tracking');
+                    setPendingTransactions(prev => prev.filter(t => t.id !== transaction.id));
+                  }}
+                >
                   <Text style={styles.actionButtonText}>Exclude</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.actionButton, { backgroundColor: theme.border }]}>
+                <TouchableOpacity 
+                  style={[styles.actionButton, { backgroundColor: theme.border }]}
+                  onPress={() => {
+                    Alert.alert('Confirm', 'Are you sure you want to delete this transaction?', [
+                      { text: 'Cancel', style: 'cancel' },
+                      { 
+                        text: 'Delete', 
+                        style: 'destructive',
+                        onPress: () => setPendingTransactions(prev => prev.filter(t => t.id !== transaction.id))
+                      }
+                    ]);
+                  }}
+                >
                   <Text style={[styles.actionButtonText, { color: theme.foreground }]}>Delete</Text>
                 </TouchableOpacity>
               </View>
@@ -168,6 +197,15 @@ export default function Dashboard() {
           />
         </View>
       )}
+
+      <AddExpenseModal
+        visible={isAddExpenseModalOpen}
+        onClose={() => setIsAddExpenseModalOpen(false)}
+        onSave={(expense) => {
+          Alert.alert('Success', 'Expense added successfully!');
+          setIsAddExpenseModalOpen(false);
+        }}
+      />
     </ScrollView>
   );
 }
