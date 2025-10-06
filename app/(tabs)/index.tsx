@@ -9,14 +9,18 @@ import {
   Alert,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
-import { mockUser, mockExpenses, mockPendingTransactions, calculateCategoryBreakdown } from '@/constants/mockData';
+import { mockUser, mockExpenses, mockPendingTransactions, mockCategories, calculateCategoryBreakdown } from '@/constants/mockData';
 import { PieChart } from 'react-native-chart-kit';
 import AddExpenseModal from '@/components/modals/AddExpenseModal';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
 
 export default function Dashboard() {
   const { theme } = useTheme();
   const [isAddExpenseModalOpen, setIsAddExpenseModalOpen] = useState(false);
   const [pendingTransactions, setPendingTransactions] = useState(mockPendingTransactions);
+  const [selectedCategories, setSelectedCategories] = useState<{[key: string]: string}>({});
+  const [showCategoryDropdown, setShowCategoryDropdown] = useState<{[key: string]: boolean}>({});
+  const [showOptionsMenu, setShowOptionsMenu] = useState<{[key: string]: boolean}>({});
 
   const totalSpent = mockExpenses.reduce((sum, expense) => 
     !expense.excludeFromBudget ? sum + expense.amount : sum, 0
@@ -62,39 +66,42 @@ export default function Dashboard() {
             New Transactions ({pendingTransactions.length})
           </Text>
           {pendingTransactions.map((transaction) => (
-            <View key={transaction.id} style={styles.pendingTransaction}>
-              <View style={styles.transactionInfo}>
-                <Text style={[styles.transactionDescription, { color: theme.foreground }]}>
-                  {transaction.description}
-                </Text>
-                <Text style={[styles.transactionAmount, { color: theme.foreground }]}>
-                  ${transaction.amount.toFixed(2)}
-                </Text>
+            <View key={transaction.id} style={[styles.pendingTransaction, { borderColor: theme.border }]}>
+              <View style={styles.transactionLeft}>
+                <View>
+                  <Text style={[styles.transactionDescription, { color: theme.foreground }]}>
+                    {transaction.description}
+                  </Text>
+                  <Text style={[styles.transactionDate, { color: theme.secondary }]}>
+                    ${transaction.amount.toFixed(2)} • {new Date().toLocaleDateString()}
+                  </Text>
+                </View>
               </View>
-              <Text style={[styles.suggestedCategory, { color: theme.primary }]}>
-                Suggested: {transaction.suggestedCategory}
-              </Text>
-              <View style={styles.transactionActions}>
+              
+              <View style={styles.transactionRight}>
                 <TouchableOpacity 
-                  style={[styles.actionButton, { backgroundColor: theme.primary }]}
+                  style={[styles.categoryDropdownButton, { borderColor: theme.border, backgroundColor: theme.background }]}
+                  onPress={() => setShowCategoryDropdown(prev => ({ ...prev, [transaction.id]: !prev[transaction.id] }))}
+                >
+                  <Text style={[styles.categoryDropdownText, { color: theme.foreground }]}>
+                    {selectedCategories[transaction.id] || 'Select category'}
+                  </Text>
+                  <FontAwesome name="chevron-down" size={12} color={theme.foreground} />
+                </TouchableOpacity>
+
+                <TouchableOpacity 
+                  style={[styles.iconButton, { backgroundColor: theme.primary }]}
                   onPress={() => {
-                    Alert.alert('Success', 'Transaction approved and added to expenses');
+                    const category = selectedCategories[transaction.id] || transaction.suggestedCategory;
+                    Alert.alert('Success', `Transaction approved with category: ${category}`);
                     setPendingTransactions(prev => prev.filter(t => t.id !== transaction.id));
                   }}
                 >
-                  <Text style={styles.actionButtonText}>Approve</Text>
+                  <FontAwesome name="check" size={16} color="#fff" />
                 </TouchableOpacity>
+
                 <TouchableOpacity 
-                  style={[styles.actionButton, { backgroundColor: theme.accent }]}
-                  onPress={() => {
-                    Alert.alert('Success', 'Transaction excluded from budget tracking');
-                    setPendingTransactions(prev => prev.filter(t => t.id !== transaction.id));
-                  }}
-                >
-                  <Text style={styles.actionButtonText}>Exclude</Text>
-                </TouchableOpacity>
-                <TouchableOpacity 
-                  style={[styles.actionButton, { backgroundColor: theme.border }]}
+                  style={[styles.iconButton, { backgroundColor: theme.background, borderWidth: 1, borderColor: theme.border }]}
                   onPress={() => {
                     Alert.alert('Confirm', 'Are you sure you want to delete this transaction?', [
                       { text: 'Cancel', style: 'cancel' },
@@ -106,9 +113,66 @@ export default function Dashboard() {
                     ]);
                   }}
                 >
-                  <Text style={[styles.actionButtonText, { color: theme.foreground }]}>Delete</Text>
+                  <FontAwesome name="trash-o" size={16} color={theme.foreground} />
+                </TouchableOpacity>
+
+                <TouchableOpacity 
+                  style={[styles.iconButton, { backgroundColor: theme.background, borderWidth: 1, borderColor: theme.border }]}
+                  onPress={() => setShowOptionsMenu(prev => ({ ...prev, [transaction.id]: !prev[transaction.id] }))}
+                >
+                  <FontAwesome name="ellipsis-v" size={16} color={theme.foreground} />
                 </TouchableOpacity>
               </View>
+
+              {showCategoryDropdown[transaction.id] && (
+                <View style={[styles.dropdown, { backgroundColor: theme.card, borderColor: theme.border }]}>
+                  {mockCategories.map((category) => (
+                    <TouchableOpacity
+                      key={category.id}
+                      style={[styles.dropdownItem, { borderBottomColor: theme.border }]}
+                      onPress={() => {
+                        setSelectedCategories(prev => ({ ...prev, [transaction.id]: category.name }));
+                        setShowCategoryDropdown(prev => ({ ...prev, [transaction.id]: false }));
+                      }}
+                    >
+                      <Text style={[styles.dropdownItemText, { color: theme.foreground }]}>
+                        {category.name}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+
+              {showOptionsMenu[transaction.id] && (
+                <View style={[styles.optionsMenu, { backgroundColor: theme.card, borderColor: theme.border }]}>
+                  <TouchableOpacity
+                    style={[styles.optionsMenuItem, { borderBottomColor: theme.border }]}
+                    onPress={() => {
+                      Alert.alert('Success', 'Transaction marked as income');
+                      setPendingTransactions(prev => prev.filter(t => t.id !== transaction.id));
+                      setShowOptionsMenu(prev => ({ ...prev, [transaction.id]: false }));
+                    }}
+                  >
+                    <FontAwesome name="plus-circle" size={16} color={theme.primary} />
+                    <Text style={[styles.optionsMenuItemText, { color: theme.foreground }]}>
+                      Mark as Income
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.optionsMenuItem}
+                    onPress={() => {
+                      Alert.alert('Success', 'Transaction excluded from budget');
+                      setPendingTransactions(prev => prev.filter(t => t.id !== transaction.id));
+                      setShowOptionsMenu(prev => ({ ...prev, [transaction.id]: false }));
+                    }}
+                  >
+                    <FontAwesome name="ban" size={16} color={theme.accent} />
+                    <Text style={[styles.optionsMenuItemText, { color: theme.foreground }]}>
+                      Exclude from Budget
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
           ))}
         </View>
@@ -318,34 +382,86 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   pendingTransaction: {
-    padding: 12,
-    backgroundColor: 'rgba(0,0,0,0.02)',
-    borderRadius: 8,
-    marginBottom: 10,
+    padding: 15,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 12,
+    position: 'relative',
   },
-  transactionInfo: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 8,
+  transactionLeft: {
+    flex: 1,
+    marginBottom: 12,
   },
-  suggestedCategory: {
-    fontSize: 12,
-    marginBottom: 10,
-  },
-  transactionActions: {
+  transactionRight: {
     flexDirection: 'row',
     gap: 8,
-  },
-  actionButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 6,
-    flex: 1,
     alignItems: 'center',
   },
-  actionButtonText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#fff',
+  categoryDropdownButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  categoryDropdownText: {
+    fontSize: 14,
+    marginRight: 8,
+  },
+  iconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dropdown: {
+    position: 'absolute',
+    top: 80,
+    left: 15,
+    right: 180,
+    borderRadius: 8,
+    borderWidth: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+    zIndex: 1000,
+  },
+  dropdownItem: {
+    paddingVertical: 12,
+    paddingHorizontal: 15,
+    borderBottomWidth: 1,
+  },
+  dropdownItemText: {
+    fontSize: 14,
+  },
+  optionsMenu: {
+    position: 'absolute',
+    top: 80,
+    right: 15,
+    width: 200,
+    borderRadius: 8,
+    borderWidth: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+    zIndex: 1000,
+  },
+  optionsMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 15,
+    gap: 10,
+  },
+  optionsMenuItemText: {
+    fontSize: 14,
   },
 });
