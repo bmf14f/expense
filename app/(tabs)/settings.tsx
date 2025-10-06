@@ -17,10 +17,7 @@ import AddCategoryModal from '@/components/modals/AddCategoryModal';
 import PlaidLinkModal from '@/components/modals/PlaidLinkModal';
 import AccountTypeModal from '@/components/modals/AccountTypeModal';
 
-// Assuming serverUrl is defined elsewhere or imported, e.g.:
-// import { serverUrl } from '@/config/api'; 
-// For the sake of this example, let's define a placeholder
-const serverUrl = 'http://localhost:3000'; // Replace with your actual server URL
+const serverUrl = 'https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev';
 
 export default function SettingsPage() {
   const { theme, isDark, toggleTheme } = useTheme();

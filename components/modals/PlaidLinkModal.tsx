@@ -28,8 +28,7 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
   const [error, setError] = useState<string | null>(null);
   const [linkToken, setLinkToken] = useState<string | null>(null);
 
-  const serverUrl = process.env.EXPO_PUBLIC_SERVER_URL || 
-    (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5000');
+  const serverUrl = 'https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev';
 
   // Get link token when modal opens
   useEffect(() => {
