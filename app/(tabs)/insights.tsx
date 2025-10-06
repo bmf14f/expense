@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -29,9 +28,9 @@ export default function InsightsPage() {
   const { theme } = useTheme();
   const { user } = useAuth();
   const { profile, categories, expenses, bankAccounts, loading } = useData();
-  
+
   const [dateRange, setDateRange] = useState('This Month');
-  
+
   // AI insights state
   const [aiInsights, setAiInsights] = useState<Array<{id: string; text: string; icon: string; color: string}>>([]);
   const [isLoadingInsights, setIsLoadingInsights] = useState(false);

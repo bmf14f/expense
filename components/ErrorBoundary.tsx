@@ -37,7 +37,19 @@ export class ErrorBoundary extends React.Component<Props, State> {
 }
 
 function ErrorFallback({ onReset }: { onReset: () => void }) {
-  const { theme } = useTheme();
+  let theme;
+  try {
+    const themeContext = useTheme();
+    theme = themeContext.theme;
+  } catch {
+    // Fallback theme when context is not available
+    theme = {
+      background: '#ffffff',
+      foreground: '#000000',
+      secondary: '#666666',
+      primary: '#007AFF',
+    };
+  }
   
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
