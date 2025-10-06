@@ -23,9 +23,9 @@ export default function TabLayout() {
         tabBarStyle: {
           backgroundColor: theme.card,
           borderTopColor: theme.border,
-          paddingBottom: 20,
-          paddingTop: 12,
-          height: 85,
+          paddingBottom: 35,
+          paddingTop: 15,
+          height: 100,
         },
         headerStyle: {
           backgroundColor: theme.card,
