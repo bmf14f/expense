@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Platform,
 } from 'react-native';
+import WebView from 'react-native-webview';
 import { useTheme } from '@/contexts/ThemeContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { AccountType } from './AccountTypeSelectionModal';
@@ -39,6 +40,75 @@ const getBackendUrl = () => {
 };
 
 const API_URL = getBackendUrl();
+
+const PlaidWebViewLink = ({ linkToken, onSuccess, onExit }: {
+  linkToken: string;
+  onSuccess: (publicToken: string, metadata: any) => void;
+  onExit: () => void;
+}) => {
+  const webViewRef = useRef<WebView>(null);
+
+  const plaidLinkHtml = `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+        <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+        <style>
+          body { margin: 0; padding: 0; }
+        </style>
+      </head>
+      <body>
+        <script>
+          const linkHandler = Plaid.create({
+            token: '${linkToken}',
+            onSuccess: (publicToken, metadata) => {
+              window.ReactNativeWebView.postMessage(JSON.stringify({
+                action: 'success',
+                publicToken,
+                metadata
+              }));
+            },
+            onExit: (err, metadata) => {
+              window.ReactNativeWebView.postMessage(JSON.stringify({
+                action: 'exit',
+                error: err,
+                metadata
+              }));
+            },
+          });
+          
+          linkHandler.open();
+        </script>
+      </body>
+    </html>
+  `;
+
+  const handleMessage = (event: any) => {
+    try {
+      const data = JSON.parse(event.nativeEvent.data);
+      
+      if (data.action === 'success') {
+        onSuccess(data.publicToken, data.metadata);
+      } else if (data.action === 'exit') {
+        onExit();
+      }
+    } catch (error) {
+      console.error('Error parsing WebView message:', error);
+    }
+  };
+
+  return (
+    <WebView
+      ref={webViewRef}
+      source={{ html: plaidLinkHtml }}
+      onMessage={handleMessage}
+      style={styles.webView}
+      javaScriptEnabled={true}
+      domStorageEnabled={true}
+    />
+  );
+};
 
 export default function PlaidLinkModal({ 
   visible, 
@@ -103,11 +173,11 @@ export default function PlaidLinkModal({
     }
   };
 
-  const config = {
+  const config = Platform.OS === 'web' ? {
     token: linkToken || '',
     onSuccess: onPlaidSuccess,
     onExit: onPlaidExit,
-  };
+  } : { token: '', onSuccess: () => {}, onExit: () => {} };
 
   const { open, ready } = usePlaidLink(config);
 
@@ -219,7 +289,7 @@ export default function PlaidLinkModal({
   }, [visible, accountType]);
 
   useEffect(() => {
-    if (ready && linkToken && status === 'ready') {
+    if (Platform.OS === 'web' && ready && linkToken && status === 'ready') {
       open();
     }
   }, [ready, linkToken, status, open]);
@@ -236,6 +306,15 @@ export default function PlaidLinkModal({
     setError(null);
     setLinkToken(null);
     createLinkToken();
+  };
+
+  const handleWebViewSuccess = async (publicToken: string, metadata: any) => {
+    setStatus('connecting');
+    await handlePlaidSuccess(publicToken, metadata);
+  };
+
+  const handleWebViewExit = () => {
+    handleClose();
   };
 
   return (
@@ -267,91 +346,101 @@ export default function PlaidLinkModal({
             </View>
           )}
 
-          <View style={[styles.contentContainer, { paddingVertical: 60 }]}>
-            {isLoading && status === 'initializing' && (
-              <>
-                <ActivityIndicator size="large" color={theme.primary} />
-                <Text style={[styles.statusText, { color: theme.foreground }]}>
-                  Initializing Plaid Link...
-                </Text>
-                <Text style={[styles.statusSubtext, { color: theme.secondary }]}>
-                  Please wait while we set up the connection
-                </Text>
-              </>
-            )}
+          {status === 'ready' && linkToken && Platform.OS !== 'web' ? (
+            <View style={styles.webViewContainer}>
+              <PlaidWebViewLink
+                linkToken={linkToken}
+                onSuccess={handleWebViewSuccess}
+                onExit={handleWebViewExit}
+              />
+            </View>
+          ) : (
+            <View style={[styles.contentContainer, { paddingVertical: 60 }]}>
+              {isLoading && status === 'initializing' && (
+                <>
+                  <ActivityIndicator size="large" color={theme.primary} />
+                  <Text style={[styles.statusText, { color: theme.foreground }]}>
+                    Initializing Plaid Link...
+                  </Text>
+                  <Text style={[styles.statusSubtext, { color: theme.secondary }]}>
+                    Please wait while we set up the connection
+                  </Text>
+                </>
+              )}
 
-            {status === 'ready' && !ready && (
-              <>
-                <ActivityIndicator size="large" color={theme.primary} />
-                <Text style={[styles.statusText, { color: theme.foreground }]}>
-                  Loading Plaid Link...
-                </Text>
-                <Text style={[styles.statusSubtext, { color: theme.secondary }]}>
-                  Preparing secure connection
-                </Text>
-              </>
-            )}
+              {status === 'ready' && !ready && Platform.OS === 'web' && (
+                <>
+                  <ActivityIndicator size="large" color={theme.primary} />
+                  <Text style={[styles.statusText, { color: theme.foreground }]}>
+                    Loading Plaid Link...
+                  </Text>
+                  <Text style={[styles.statusSubtext, { color: theme.secondary }]}>
+                    Preparing secure connection
+                  </Text>
+                </>
+              )}
 
-            {status === 'ready' && ready && (
-              <>
-                <View style={[styles.readyIcon, { backgroundColor: theme.primary }]}>
-                  <FontAwesome name="link" size={30} color="#fff" />
-                </View>
-                <Text style={[styles.statusText, { color: theme.foreground }]}>
-                  Opening Plaid Link
-                </Text>
-                <Text style={[styles.statusSubtext, { color: theme.secondary }]}>
-                  Please complete the connection in the Plaid window
-                </Text>
-              </>
-            )}
+              {status === 'ready' && ready && Platform.OS === 'web' && (
+                <>
+                  <View style={[styles.readyIcon, { backgroundColor: theme.primary }]}>
+                    <FontAwesome name="link" size={30} color="#fff" />
+                  </View>
+                  <Text style={[styles.statusText, { color: theme.foreground }]}>
+                    Opening Plaid Link
+                  </Text>
+                  <Text style={[styles.statusSubtext, { color: theme.secondary }]}>
+                    Please complete the connection in the Plaid window
+                  </Text>
+                </>
+              )}
 
-            {status === 'connecting' && (
-              <>
-                <ActivityIndicator size="large" color={theme.primary} />
-                <Text style={[styles.statusText, { color: theme.foreground }]}>
-                  Connecting Account...
-                </Text>
-                <Text style={[styles.statusSubtext, { color: theme.secondary }]}>
-                  Retrieving your account information
-                </Text>
-              </>
-            )}
+              {status === 'connecting' && (
+                <>
+                  <ActivityIndicator size="large" color={theme.primary} />
+                  <Text style={[styles.statusText, { color: theme.foreground }]}>
+                    Connecting Account...
+                  </Text>
+                  <Text style={[styles.statusSubtext, { color: theme.secondary }]}>
+                    Retrieving your account information
+                  </Text>
+                </>
+              )}
 
-            {status === 'success' && (
-              <>
-                <View style={[styles.readyIcon, { backgroundColor: 'hsl(142, 76%, 36%)' }]}>
-                  <FontAwesome name="check" size={30} color="#fff" />
-                </View>
-                <Text style={[styles.statusText, { color: theme.foreground }]}>
-                  Connected Successfully!
-                </Text>
-                <Text style={[styles.statusSubtext, { color: theme.secondary }]}>
-                  Your account has been linked
-                </Text>
-              </>
-            )}
+              {status === 'success' && (
+                <>
+                  <View style={[styles.readyIcon, { backgroundColor: 'hsl(142, 76%, 36%)' }]}>
+                    <FontAwesome name="check" size={30} color="#fff" />
+                  </View>
+                  <Text style={[styles.statusText, { color: theme.foreground }]}>
+                    Connected Successfully!
+                  </Text>
+                  <Text style={[styles.statusSubtext, { color: theme.secondary }]}>
+                    Your account has been linked
+                  </Text>
+                </>
+              )}
 
-            {status === 'error' && error && (
-              <>
-                <View style={[styles.errorIcon, { backgroundColor: 'hsl(0, 70%, 50%)' }]}>
-                  <FontAwesome name="exclamation" size={30} color="#fff" />
-                </View>
-                <Text style={[styles.statusText, { color: theme.foreground }]}>
-                  Connection Failed
-                </Text>
-                <Text style={[styles.statusSubtext, { color: theme.secondary }]}>
-                  {error}
-                </Text>
-                <TouchableOpacity 
-                  style={[styles.retryButton, { backgroundColor: theme.primary }]}
-                  onPress={handleRetry}
-                >
-                  <Text style={styles.retryButtonText}>Try Again</Text>
-                </TouchableOpacity>
-              </>
-            )}
-          </View>
+              {status === 'error' && error && (
+                <>
+                  <View style={[styles.errorIcon, { backgroundColor: 'hsl(0, 70%, 50%)' }]}>
+                    <FontAwesome name="exclamation" size={30} color="#fff" />
+                  </View>
+                  <Text style={[styles.statusText, { color: theme.foreground }]}>
+                    Connection Failed
+                  </Text>
+                  <Text style={[styles.statusSubtext, { color: theme.secondary }]}>
+                    {error}
+                  </Text>
+                  <TouchableOpacity 
+                    style={[styles.retryButton, { backgroundColor: theme.primary }]}
+                    onPress={handleRetry}
+                  >
+                    <Text style={styles.retryButtonText}>Try Again</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
+          )}
 
           <View style={[styles.securityBadge, { backgroundColor: theme.background }]}>
             <FontAwesome name="lock" size={16} color={theme.primary} />
@@ -403,6 +492,14 @@ const styles = StyleSheet.create({
   },
   accountTypeDescription: {
     fontSize: 13,
+  },
+  webViewContainer: {
+    height: 500,
+    marginHorizontal: 20,
+    marginBottom: 20,
+  },
+  webView: {
+    flex: 1,
   },
   contentContainer: {
     alignItems: 'center',
