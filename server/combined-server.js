@@ -3,7 +3,14 @@ const cors = require('cors');
 const bodyParser = require('body-parser');
 const { createProxyMiddleware } = require('http-proxy-middleware');
 const { Configuration, PlaidApi, PlaidEnvironments } = require('plaid');
+const { createClient } = require('@supabase/supabase-js');
 const path = require('path');
+
+// Initialize Supabase
+const supabase = createClient(
+  process.env.SUPABASE_URL_EXPENSE,
+  process.env.SUPABASE_ANON_KEY_EXPENSE
+);
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -81,16 +88,47 @@ app.get('/api/health', (req, res) => {
 // Plaid Link Token endpoint
 app.post('/api/plaid/link_token', async (req, res) => {
   try {
-    const { userId } = req.body;
+    const { userId, accountType } = req.body;
+
+    const products = ['transactions'];
+    const accountFilters = {};
+
+    // Configure account filters based on account type
+    if (accountType) {
+      switch (accountType) {
+        case 'depository':
+          accountFilters.depository = {
+            account_subtypes: ['checking', 'savings', 'hsa', 'cd', 'money market', 'paypal', 'prepaid']
+          };
+          break;
+        case 'credit':
+          accountFilters.credit = {
+            account_subtypes: ['credit card', 'paypal']
+          };
+          break;
+        case 'investment':
+          products.push('investments');
+          accountFilters.investment = {
+            account_subtypes: ['401k', '403B', '457b', '401a', 'ira', 'roth', 'taxable', 'education savings account']
+          };
+          break;
+        case 'loan':
+          accountFilters.loan = {
+            account_subtypes: ['auto', 'business', 'commercial', 'construction', 'consumer', 'home equity', 'loan', 'mortgage', 'overdraft', 'line of credit', 'student']
+          };
+          break;
+      }
+    }
 
     const request = {
       user: {
         client_user_id: userId,
       },
       client_name: 'Expense Tracker',
-      products: ['transactions'],
+      products: products,
       country_codes: ['US'],
       language: 'en',
+      ...(Object.keys(accountFilters).length > 0 && { account_filters: accountFilters }),
     };
 
     const response = await plaidClient.linkTokenCreate(request);
@@ -103,7 +141,7 @@ app.post('/api/plaid/link_token', async (req, res) => {
 
 // Plaid Link HTML page
 app.get('/api/plaid/link', (req, res) => {
-  const { userId } = req.query;
+  const { userId, accountType } = req.query;
 
   const html = `
     <!DOCTYPE html>
@@ -167,7 +205,10 @@ app.get('/api/plaid/link', (req, res) => {
           headers: {
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ userId: '${userId}' }),
+          body: JSON.stringify({ 
+            userId: '${userId}',
+            accountType: '${accountType || ''}'
+          }),
         })
         .then(response => response.json())
         .then(data => {
@@ -236,10 +277,57 @@ app.post('/api/plaid/exchange_public_token', async (req, res) => {
     const accountsResponse = await plaidClient.accountsGet(accountsRequest);
     const accounts = accountsResponse.data.accounts;
 
+    // Get institution info
+    const itemRequest = {
+      access_token: accessToken,
+    };
+    
+    const itemResponse = await plaidClient.itemGet(itemRequest);
+    const institutionId = itemResponse.data.item.institution_id;
+    
+    const institutionRequest = {
+      institution_id: institutionId,
+      country_codes: ['US'],
+    };
+    
+    const institutionResponse = await plaidClient.institutionsGetById(institutionRequest);
+    const institutionName = institutionResponse.data.institution.name;
+
+    // Save accounts to database
+    const savedAccounts = [];
+    for (const account of accounts) {
+      try {
+        const { data: savedAccount, error } = await supabase
+          .from('bank_accounts')
+          .insert({
+            user_id: userId,
+            plaid_account_id: account.account_id,
+            plaid_access_token: accessToken,
+            institution_name: institutionName,
+            account_name: account.name,
+            account_type: account.type,
+            account_subtype: account.subtype,
+            mask: account.mask,
+            current_balance: account.balances.current,
+            is_active: true,
+          })
+          .select()
+          .single();
+
+        if (error) {
+          console.error('Error saving account to database:', error);
+        } else {
+          savedAccounts.push(savedAccount);
+        }
+      } catch (dbError) {
+        console.error('Database error:', dbError);
+      }
+    }
+
     res.json({ 
       accessToken,
       itemId,
-      accounts
+      accounts: savedAccounts
     });
   } catch (error) {
     console.error('Error exchanging public token:', error);

@@ -15,6 +15,7 @@ import { useData } from '@/contexts/DataContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import AddCategoryModal from '@/components/modals/AddCategoryModal';
 import PlaidLinkModal from '@/components/modals/PlaidLinkModal';
+import AccountTypeModal from '@/components/modals/AccountTypeModal';
 
 export default function SettingsPage() {
   const { theme, isDark, toggleTheme } = useTheme();
@@ -29,7 +30,9 @@ export default function SettingsPage() {
 
   const [monthlyIncome, setMonthlyIncome] = useState('');
   const [isAddCategoryModalOpen, setIsAddCategoryModalOpen] = useState(false);
+  const [isAccountTypeModalOpen, setIsAccountTypeModalOpen] = useState(false);
   const [isPlaidLinkModalOpen, setIsPlaidLinkModalOpen] = useState(false);
+  const [selectedAccountType, setSelectedAccountType] = useState<string | null>(null);
 
   useEffect(() => {
     if (profile) {
@@ -90,14 +93,16 @@ export default function SettingsPage() {
 
       const data = await response.json();
       
-      if (response.ok) {
-        // Save account info to database
-        for (const account of data.accounts) {
-          // You would typically save this to your database here
-          console.log('Connected account:', account);
-        }
-        
-        Alert.alert('Success', 'Bank account connected successfully!');
+      if (response.ok) {        
+        Alert.alert(
+          'Success', 
+          `Successfully connected ${data.accounts.length} account(s)!`,
+          [{ text: 'OK', onPress: () => {
+            // Close modals and reset state
+            setIsPlaidLinkModalOpen(false);
+            setSelectedAccountType(null);
+          }}]
+        );
       } else {
         Alert.alert('Error', data.error || 'Failed to connect account');
       }
@@ -241,7 +246,7 @@ export default function SettingsPage() {
         
         <TouchableOpacity 
           style={[styles.connectAccountButton, { backgroundColor: theme.primary }]}
-          onPress={() => setIsPlaidLinkModalOpen(true)}
+          onPress={() => setIsAccountTypeModalOpen(true)}
         >
           <FontAwesome name="bank" size={16} color="#fff" />
           <Text style={styles.connectAccountText}>Connect Account</Text>
@@ -286,11 +291,25 @@ export default function SettingsPage() {
         }}
       />
 
+      <AccountTypeModal
+        visible={isAccountTypeModalOpen}
+        onClose={() => setIsAccountTypeModalOpen(false)}
+        onSelectType={(accountType) => {
+          setSelectedAccountType(accountType.id);
+          setIsAccountTypeModalOpen(false);
+          setIsPlaidLinkModalOpen(true);
+        }}
+      />
+
       <PlaidLinkModal
         visible={isPlaidLinkModalOpen}
-        onClose={() => setIsPlaidLinkModalOpen(false)}
+        onClose={() => {
+          setIsPlaidLinkModalOpen(false);
+          setSelectedAccountType(null);
+        }}
         onSuccess={handlePlaidSuccess}
         userId={user?.id || ''}
+        accountType={selectedAccountType || undefined}
       />
     </ScrollView>
   );

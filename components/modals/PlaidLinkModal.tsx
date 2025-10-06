@@ -18,9 +18,10 @@ type PlaidLinkModalProps = {
   onClose: () => void;
   onSuccess: (publicToken: string, metadata: any) => void;
   userId: string;
+  accountType?: string;
 };
 
-export default function PlaidLinkModal({ visible, onClose, onSuccess, userId }: PlaidLinkModalProps) {
+export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, accountType }: PlaidLinkModalProps) {
   const { theme } = useTheme();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +30,7 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId }: 
   const serverUrl = process.env.EXPO_PUBLIC_SERVER_URL || 
     (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5000');
 
-  const plaidLinkUrl = `${serverUrl}/api/plaid/link?userId=${userId}`;
+  const plaidLinkUrl = `${serverUrl}/api/plaid/link?userId=${userId}${accountType ? `&accountType=${accountType}` : ''}`;
 
   const handleWebViewMessage = (event: any) => {
     try {
