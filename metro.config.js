@@ -15,13 +15,4 @@ config.transformer = {
   },
 };
 
-// Add server configuration to handle CORS for Replit
-config.server = {
-  ...config.server,
-  cors: {
-    origin: true, // Allow all origins in development
-    credentials: true,
-  },
-};
-
 module.exports = config;
