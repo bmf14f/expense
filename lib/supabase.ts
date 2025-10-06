@@ -13,11 +13,20 @@ const getEnvVar = (key: string) => {
   
   // For web builds, try accessing Constants directly
   if (Platform.OS === 'web') {
-    return Constants.expoConfig?.extra?.[key] || 
-           Constants.manifest2?.extra?.[key] || 
-           Constants.manifest?.extra?.[key] ||
-           // Try accessing from global expo config
-           (typeof window !== 'undefined' && (window as any).__EXPO_PUBLIC_CONFIG__?.[key]);
+    // Try all possible constant sources
+    const webValue = Constants.expoConfig?.extra?.[key] || 
+                    Constants.manifest2?.extra?.[key] || 
+                    Constants.manifest?.extra?.[key] ||
+                    // Try accessing from global expo config
+                    (typeof window !== 'undefined' && (window as any).__EXPO_PUBLIC_CONFIG__?.[key]);
+    
+    if (webValue) return webValue;
+    
+    // Last resort: Try to get from process.env for web builds (if available)
+    if (typeof process !== 'undefined' && process.env) {
+      const envKey = key === 'supabaseUrl' ? 'SUPABASE_URL_EXPENSE' : 'SUPABASE_ANON_KEY_EXPENSE';
+      return process.env[envKey] || '';
+    }
   }
   
   return '';
@@ -37,6 +46,14 @@ if (Platform.OS === 'web') {
       expoConfig: !!Constants.expoConfig,
       manifest2: !!Constants.manifest2,
       manifest: !!Constants.manifest
+    },
+    // Check all possible paths for debugging
+    allPaths: {
+      'Constants.expoConfig?.extra': Constants.expoConfig?.extra,
+      'Constants.manifest2?.extra': Constants.manifest2?.extra,
+      'Constants.manifest?.extra': Constants.manifest?.extra,
+      'typeof window': typeof window,
+      'window.__EXPO_PUBLIC_CONFIG__': typeof window !== 'undefined' ? (window as any).__EXPO_PUBLIC_CONFIG__ : 'N/A'
     }
   });
 }
