@@ -26,6 +26,7 @@ const configuration = new Configuration({
 const client = new PlaidApi(configuration);
 
 // In-memory storage for access tokens (use database in production)
+// WARNING: Access tokens will be lost on server restart - implement database storage for production
 const accessTokens = new Map();
 
 app.use(cors({
