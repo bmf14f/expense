@@ -1,11 +1,15 @@
-import React from 'react';
+
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   Modal,
   TouchableOpacity,
+  ActivityIndicator,
+  Alert,
 } from 'react-native';
+import { WebView } from 'react-native-webview';
 import { useTheme } from '@/contexts/ThemeContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { AccountType } from './AccountTypeSelectionModal';
@@ -24,6 +28,8 @@ export default function PlaidLinkModal({
   accountType 
 }: PlaidLinkModalProps) {
   const { theme } = useTheme();
+  const [linkToken, setLinkToken] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
   const getAccountTypeInfo = () => {
     switch (accountType) {
@@ -60,26 +66,183 @@ export default function PlaidLinkModal({
     }
   };
 
-  const handleConnect = () => {
-    // Simulate successful connection
-    const mockAccountData = {
-      itemId: 'mock-item-id',
-      accountType: getAccountTypeInfo().displayName,
-      institution: 'Mock Bank',
-      accountName: 'Mock Account',
-      mask: '1234',
-      currentBalance: 1000,
-      availableBalance: 800,
-      accountId: 'mock-account-id',
-      transactions: [],
-      holdings: [],
-      securities: [],
-      liabilities: null,
-    };
+  useEffect(() => {
+    if (visible && accountType) {
+      createLinkToken();
+    }
+  }, [visible, accountType]);
 
-    onSuccess(mockAccountData);
-    onClose();
+  const createLinkToken = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch('https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev/api/create_link_token', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ accountType }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to create link token');
+      }
+
+      const data = await response.json();
+      setLinkToken(data.link_token);
+    } catch (error) {
+      console.error('Error creating link token:', error);
+      Alert.alert('Error', 'Failed to initialize Plaid Link. Please try again.');
+      onClose();
+    } finally {
+      setLoading(false);
+    }
   };
+
+  const handleWebViewMessage = async (event: any) => {
+    try {
+      const message = JSON.parse(event.nativeEvent.data);
+      
+      if (message.type === 'success' && message.public_token) {
+        setLoading(true);
+        
+        // Exchange public token for access token
+        const exchangeResponse = await fetch('https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev/api/exchange_public_token', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ public_token: message.public_token }),
+        });
+
+        if (!exchangeResponse.ok) {
+          throw new Error('Failed to exchange token');
+        }
+
+        const exchangeData = await exchangeResponse.json();
+        
+        // Get account data
+        const accountDataResponse = await fetch('https://a43aee91-a57e-4974-a824-f5e56676cef8-00-1ro7unxbrlbat.kirk.replit.dev/api/get_account_data', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ 
+            item_id: exchangeData.item_id,
+            account_type: accountType 
+          }),
+        });
+
+        if (!accountDataResponse.ok) {
+          throw new Error('Failed to get account data');
+        }
+
+        const accountData = await accountDataResponse.json();
+        onSuccess(accountData);
+        
+      } else if (message.type === 'exit') {
+        onClose();
+      } else if (message.type === 'error') {
+        Alert.alert('Plaid Error', message.error || 'An error occurred during the connection process');
+        onClose();
+      }
+    } catch (error) {
+      console.error('Error handling Plaid message:', error);
+      Alert.alert('Error', 'Failed to connect account. Please try again.');
+      onClose();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const plaidLinkHtml = `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+        <style>
+          body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: #f8f9fa;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+          }
+          .container {
+            text-align: center;
+            max-width: 400px;
+          }
+          .button {
+            background: #0066cc;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 20px;
+          }
+          .button:hover {
+            background: #0052a3;
+          }
+          .loading {
+            color: #666;
+            font-size: 14px;
+          }
+        </style>
+      </head>
+      <body>
+        <div class="container">
+          <h2>Connect Your ${getAccountTypeInfo().displayName}</h2>
+          <p class="loading">Initializing Plaid Link...</p>
+          <button id="link-button" class="button" style="display: none;">Continue to ${getAccountTypeInfo().displayName}</button>
+        </div>
+        
+        <script>
+          const linkButton = document.getElementById('link-button');
+          const loadingText = document.querySelector('.loading');
+          
+          const handler = Plaid.create({
+            token: '${linkToken}',
+            onSuccess: (public_token, metadata) => {
+              window.ReactNativeWebView.postMessage(JSON.stringify({
+                type: 'success',
+                public_token: public_token,
+                metadata: metadata
+              }));
+            },
+            onExit: (err, metadata) => {
+              if (err) {
+                window.ReactNativeWebView.postMessage(JSON.stringify({
+                  type: 'error',
+                  error: err.error_message || 'Connection failed'
+                }));
+              } else {
+                window.ReactNativeWebView.postMessage(JSON.stringify({
+                  type: 'exit'
+                }));
+              }
+            },
+            onEvent: (eventName, metadata) => {
+              console.log('Plaid event:', eventName, metadata);
+            }
+          });
+          
+          // Show the button once Plaid is ready
+          setTimeout(() => {
+            loadingText.style.display = 'none';
+            linkButton.style.display = 'block';
+            linkButton.onclick = () => handler.open();
+          }, 1000);
+        </script>
+      </body>
+    </html>
+  `;
 
   return (
     <Modal
@@ -110,23 +273,37 @@ export default function PlaidLinkModal({
             </View>
           )}
 
-          <View style={styles.contentContainer}>
-            <View style={[styles.infoIcon, { backgroundColor: theme.primary }]}>
-              <FontAwesome name="info" size={30} color="#fff" />
+          {loading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color={theme.primary} />
+              <Text style={[styles.loadingText, { color: theme.secondary }]}>
+                {linkToken ? 'Connecting account...' : 'Initializing Plaid Link...'}
+              </Text>
             </View>
-            <Text style={[styles.infoTitle, { color: theme.foreground }]}>
-              Bank Integration Disabled
-            </Text>
-            <Text style={[styles.infoText, { color: theme.secondary }]}>
-              Bank account integration has been removed. You can still manually track your expenses using the app.
-            </Text>
-            <TouchableOpacity 
-              style={[styles.mockConnectButton, { backgroundColor: theme.primary }]}
-              onPress={handleConnect}
-            >
-              <Text style={styles.mockConnectButtonText}>Continue Without Bank Connection</Text>
-            </TouchableOpacity>
-          </View>
+          ) : linkToken ? (
+            <View style={styles.webViewContainer}>
+              <WebView
+                source={{ html: plaidLinkHtml }}
+                onMessage={handleWebViewMessage}
+                javaScriptEnabled={true}
+                domStorageEnabled={true}
+                style={styles.webView}
+              />
+            </View>
+          ) : (
+            <View style={styles.errorContainer}>
+              <FontAwesome name="exclamation-triangle" size={40} color="#f44336" />
+              <Text style={[styles.errorText, { color: theme.foreground }]}>
+                Unable to load Plaid Link
+              </Text>
+              <TouchableOpacity 
+                style={[styles.retryButton, { backgroundColor: theme.primary }]}
+                onPress={createLinkToken}
+              >
+                <Text style={styles.retryButtonText}>Try Again</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
       </View>
     </Modal>
@@ -144,8 +321,8 @@ const styles = StyleSheet.create({
   modalContent: {
     width: '100%',
     maxWidth: 500,
+    height: '80%',
     borderRadius: 16,
-    maxHeight: '80%',
   },
   modalHeader: {
     flexDirection: 'row',
@@ -172,37 +349,44 @@ const styles = StyleSheet.create({
   accountTypeDescription: {
     fontSize: 13,
   },
-  contentContainer: {
+  webViewContainer: {
+    flex: 1,
+    margin: 20,
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+  webView: {
+    flex: 1,
+  },
+  loadingContainer: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 40,
   },
-  infoIcon: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+  loadingText: {
+    fontSize: 16,
+    marginTop: 16,
+    textAlign: 'center',
+  },
+  errorContainer: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    padding: 40,
   },
-  infoTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    marginTop: 20,
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  infoText: {
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
+  errorText: {
+    fontSize: 16,
+    marginTop: 16,
     marginBottom: 20,
+    textAlign: 'center',
   },
-  mockConnectButton: {
+  retryButton: {
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 8,
   },
-  mockConnectButtonText: {
+  retryButtonText: {
     color: '#fff',
     fontSize: 16,
     fontWeight: '600',

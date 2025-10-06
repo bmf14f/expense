@@ -2,10 +2,31 @@ const express = require('express');
 const cors = require('cors');
 const bodyParser = require('body-parser');
 const { createProxyMiddleware } = require('http-proxy-middleware');
+const { Configuration, PlaidApi, PlaidEnvironments, Products, CountryCodes } = require('plaid');
 
 const app = express();
 const PORT = 5000;
 const EXPO_PORT = 8081;
+
+// Plaid configuration
+const PLAID_CLIENT_ID = process.env.PLAID_CLIENT_ID;
+const PLAID_SECRET = process.env.PLAID_SECRET;
+const PLAID_ENV = process.env.PLAID_ENV || 'sandbox';
+
+const configuration = new Configuration({
+  basePath: PlaidEnvironments[PLAID_ENV],
+  baseOptions: {
+    headers: {
+      'PLAID-CLIENT-ID': PLAID_CLIENT_ID,
+      'PLAID-SECRET': PLAID_SECRET,
+    },
+  },
+});
+
+const client = new PlaidApi(configuration);
+
+// In-memory storage for access tokens (use database in production)
+const accessTokens = new Map();
 
 app.use(cors({
   origin: [
@@ -17,6 +38,143 @@ app.use(cors({
   credentials: true
 }));
 app.use(bodyParser.json());
+
+// Plaid API routes
+app.post('/api/create_link_token', async (req, res) => {
+  try {
+    const { accountType } = req.body;
+    
+    let products = [Products.Auth, Products.Transactions];
+    if (accountType === 'investment') {
+      products = [Products.Investments];
+    } else if (accountType === 'loan') {
+      products = [Products.Liabilities];
+    }
+
+    const configs = {
+      user: {
+        client_user_id: 'user-' + Math.random().toString(36).substr(2, 9),
+      },
+      client_name: 'Expense Tracker',
+      products: products,
+      country_codes: [CountryCodes.Us],
+      language: 'en',
+    };
+
+    const createTokenResponse = await client.linkTokenCreate(configs);
+    res.json(createTokenResponse.data);
+  } catch (error) {
+    console.error('Error creating link token:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/exchange_public_token', async (req, res) => {
+  try {
+    const { public_token } = req.body;
+    
+    const response = await client.itemPublicTokenExchange({
+      public_token: public_token,
+    });
+    
+    const accessToken = response.data.access_token;
+    const itemId = response.data.item_id;
+    
+    // Store access token (use database in production)
+    accessTokens.set(itemId, accessToken);
+    
+    res.json({ item_id: itemId });
+  } catch (error) {
+    console.error('Error exchanging public token:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/get_account_data', async (req, res) => {
+  try {
+    const { item_id, account_type } = req.body;
+    const accessToken = accessTokens.get(item_id);
+    
+    if (!accessToken) {
+      return res.status(400).json({ error: 'Invalid item_id' });
+    }
+
+    let accountData = {
+      itemId: item_id,
+      accountType: account_type,
+      transactions: [],
+      holdings: [],
+      securities: [],
+      liabilities: null,
+    };
+
+    // Get accounts
+    const accountsResponse = await client.accountsGet({
+      access_token: accessToken,
+    });
+    
+    const accounts = accountsResponse.data.accounts;
+    if (accounts.length > 0) {
+      const account = accounts[0]; // Use first account for simplicity
+      accountData.institution = accountsResponse.data.item.institution_id;
+      accountData.accountName = account.name;
+      accountData.mask = account.mask;
+      accountData.currentBalance = account.balances.current;
+      accountData.availableBalance = account.balances.available;
+      accountData.accountId = account.account_id;
+    }
+
+    // Get transactions for bank/credit accounts
+    if (account_type === 'bank' || account_type === 'credit') {
+      try {
+        const now = new Date();
+        const thirtyDaysAgo = new Date(now.getTime() - (30 * 24 * 60 * 60 * 1000));
+        
+        const transactionsResponse = await client.transactionsGet({
+          access_token: accessToken,
+          start_date: thirtyDaysAgo.toISOString().split('T')[0],
+          end_date: now.toISOString().split('T')[0],
+        });
+        
+        accountData.transactions = transactionsResponse.data.transactions.slice(0, 10); // Limit to 10 recent transactions
+      } catch (transactionError) {
+        console.error('Error fetching transactions:', transactionError);
+      }
+    }
+
+    // Get investments data
+    if (account_type === 'investment') {
+      try {
+        const holdingsResponse = await client.investmentsHoldingsGet({
+          access_token: accessToken,
+        });
+        
+        accountData.holdings = holdingsResponse.data.holdings;
+        accountData.securities = holdingsResponse.data.securities;
+      } catch (investmentError) {
+        console.error('Error fetching investment data:', investmentError);
+      }
+    }
+
+    // Get liabilities data
+    if (account_type === 'loan') {
+      try {
+        const liabilitiesResponse = await client.liabilitiesGet({
+          access_token: accessToken,
+        });
+        
+        accountData.liabilities = liabilitiesResponse.data.liabilities;
+      } catch (liabilityError) {
+        console.error('Error fetching liability data:', liabilityError);
+      }
+    }
+
+    res.json(accountData);
+  } catch (error) {
+    console.error('Error getting account data:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
 
 app.get('/', (req, res) => {
   res.send(`
