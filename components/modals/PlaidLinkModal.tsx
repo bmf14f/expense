@@ -134,31 +134,13 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
         }, 1000);
       }
     } else {
-      // This should now work for React Native web on mobile
-      setLoading(true);
-      setError(null);
-
-      const plaidLinkUrl = `${serverUrl}/api/plaid/link?userId=${userId}${accountType ? `&accountType=${accountType}` : ''}`;
-      
-      // Store return data
-      if (typeof window !== 'undefined') {
-        try {
-          if (window.sessionStorage) {
-            sessionStorage.setItem('plaidReturnData', JSON.stringify({
-              returnUrl: window.location.href,
-              userId,
-              accountType
-            }));
-          }
-        } catch (e) {
-          console.warn('SessionStorage not available, proceeding without state storage');
-        }
-      }
-      
-      // Navigate directly
-      if (typeof window !== 'undefined') {
-        window.location.href = plaidLinkUrl;
-      }
+      // React Native doesn't support location.href navigation
+      setError('Bank account connection is only available on the web version. Please use a web browser to connect your accounts.');
+      Alert.alert(
+        'Web Only Feature', 
+        'Bank account connection is currently only available on the web version. Please open this app in a web browser to connect your accounts.',
+        [{ text: 'OK' }]
+      );
     }
   };
 
