@@ -35,26 +35,12 @@ const getEnvVar = (key: string) => {
 const supabaseUrl = getEnvVar('supabaseUrl');
 const supabaseAnonKey = getEnvVar('supabaseAnonKey');
 
-// Debug for web platform
-if (Platform.OS === 'web') {
-  console.log('Web platform Supabase debug:', {
-    extra: extra,
-    extraKeys: extra ? Object.keys(extra) : 'None',
+// Debug for web platform (only show once)
+if (Platform.OS === 'web' && !globalThis.__SUPABASE_DEBUG_SHOWN) {
+  globalThis.__SUPABASE_DEBUG_SHOWN = true;
+  console.log('Web platform Supabase config:', {
     supabaseUrl: supabaseUrl ? '[SET]' : '[MISSING]',
-    supabaseAnonKey: supabaseAnonKey ? '[SET]' : '[MISSING]',
-    constants: {
-      expoConfig: !!Constants.expoConfig,
-      manifest2: !!Constants.manifest2,
-      manifest: !!Constants.manifest
-    },
-    // Check all possible paths for debugging
-    allPaths: {
-      'Constants.expoConfig?.extra': Constants.expoConfig?.extra,
-      'Constants.manifest2?.extra': Constants.manifest2?.extra,
-      'Constants.manifest?.extra': Constants.manifest?.extra,
-      'typeof window': typeof window,
-      'window.__EXPO_PUBLIC_CONFIG__': typeof window !== 'undefined' ? (window as any).__EXPO_PUBLIC_CONFIG__ : 'N/A'
-    }
+    supabaseAnonKey: supabaseAnonKey ? '[SET]' : '[MISSING]'
   });
 }
 

@@ -135,10 +135,10 @@ export default function ExpensesPage() {
                   const name = catName?.toLowerCase() || '';
                   if (name.includes('food') || name.includes('restaurant')) return 'cutlery';
                   if (name.includes('transport') || name.includes('car')) return 'car';
-                  if (name.includes('shopping')) return 'shopping-bag';
+                  if (name.includes('shopping')) return 'shopping-cart';
                   if (name.includes('entertainment')) return 'film';
                   if (name.includes('bills') || name.includes('utilities')) return 'home';
-                  if (name.includes('health')) return 'medkit';
+                  if (name.includes('health')) return 'heart';
                   return 'circle';
                 };
                 return (

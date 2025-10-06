@@ -58,7 +58,7 @@ export default function InsightsPage() {
       const insights = await generateSpendingInsights(formattedExpenses, monthlyIncome);
       const formattedInsights = (insights as any).map((insight: any, index: number) => ({
         ...insight,
-        icon: index === 0 ? 'lightbulb-o' : index === 1 ? 'line-chart' : index === 2 ? 'exclamation-triangle' : 'info-circle',
+        icon: index === 0 ? 'lightbulb-o' : index === 1 ? 'bar-chart' : index === 2 ? 'exclamation-triangle' : 'info-circle',
       }));
       setAiInsights(formattedInsights);
     } catch (error) {

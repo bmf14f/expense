@@ -23,11 +23,15 @@ export default function TabLayout() {
         tabBarStyle: {
           backgroundColor: theme.card,
           borderTopColor: theme.border,
+          paddingBottom: 8,
+          paddingTop: 8,
+          height: 60,
         },
         headerStyle: {
           backgroundColor: theme.card,
         },
         headerTintColor: theme.foreground,
+        headerShown: true,
       }}>
       <Tabs.Screen
         name="index"
