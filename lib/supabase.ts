@@ -6,15 +6,40 @@ import { Platform } from 'react-native';
 // Get environment variables from Constants.extra (which comes from app.config.js)
 const extra = Constants.expoConfig?.extra ?? Constants.easConfig?.extra ?? Constants.manifest2?.extra ?? Constants.manifest?.extra;
 
-// Try multiple ways to access the environment variables
-const supabaseUrl = extra?.supabaseUrl || 
-                   Constants.expoConfig?.extra?.supabaseUrl || 
-                   Constants.manifest?.extra?.supabaseUrl || 
-                   '';
-const supabaseAnonKey = extra?.supabaseAnonKey || 
-                       Constants.expoConfig?.extra?.supabaseAnonKey || 
-                       Constants.manifest?.extra?.supabaseAnonKey || 
-                       '';
+// For web platform, try different access patterns
+const getEnvVar = (key: string) => {
+  // Try extra object first
+  if (extra?.[key]) return extra[key];
+  
+  // For web builds, try accessing Constants directly
+  if (Platform.OS === 'web') {
+    return Constants.expoConfig?.extra?.[key] || 
+           Constants.manifest2?.extra?.[key] || 
+           Constants.manifest?.extra?.[key] ||
+           // Try accessing from global expo config
+           (typeof window !== 'undefined' && (window as any).__EXPO_PUBLIC_CONFIG__?.[key]);
+  }
+  
+  return '';
+};
+
+const supabaseUrl = getEnvVar('supabaseUrl');
+const supabaseAnonKey = getEnvVar('supabaseAnonKey');
+
+// Debug for web platform
+if (Platform.OS === 'web') {
+  console.log('Web platform Supabase debug:', {
+    extra: extra,
+    extraKeys: extra ? Object.keys(extra) : 'None',
+    supabaseUrl: supabaseUrl ? '[SET]' : '[MISSING]',
+    supabaseAnonKey: supabaseAnonKey ? '[SET]' : '[MISSING]',
+    constants: {
+      expoConfig: !!Constants.expoConfig,
+      manifest2: !!Constants.manifest2,
+      manifest: !!Constants.manifest
+    }
+  });
+}
 
 // Only show warning if both values are missing (fallback safety)
 if (!supabaseUrl || !supabaseAnonKey) {
