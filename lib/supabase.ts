@@ -1,15 +1,42 @@
+
 import { createClient } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-const extra = Constants.expoConfig?.extra ?? Constants.easConfig?.extra ?? Constants.manifest2?.extra;
-const supabaseUrl = extra?.supabaseUrl || process.env.SUPABASE_URL_EXPENSE || '';
-const supabaseAnonKey = extra?.supabaseAnonKey || process.env.SUPABASE_ANON_KEY_EXPENSE || '';
+// Get environment variables with fallback logic
+const getEnvVar = (key: string): string => {
+  // Try Constants first (for Expo)
+  const extra = Constants.expoConfig?.extra ?? Constants.easConfig?.extra ?? Constants.manifest2?.extra;
+  if (extra && extra[key]) {
+    return extra[key];
+  }
+  
+  // Try process.env (for Node.js environments)
+  if (typeof process !== 'undefined' && process.env && process.env[key]) {
+    return process.env[key];
+  }
+  
+  return '';
+};
+
+const supabaseUrl = getEnvVar('supabaseUrl') || getEnvVar('SUPABASE_URL_EXPENSE');
+const supabaseAnonKey = getEnvVar('supabaseAnonKey') || getEnvVar('SUPABASE_ANON_KEY_EXPENSE');
+
+// Enhanced logging for debugging
+console.log('Environment check:', {
+  hasConstants: !!Constants.expoConfig?.extra,
+  hasProcessEnv: typeof process !== 'undefined' && !!process.env,
+  supabaseUrl: supabaseUrl ? '[SET]' : '[MISSING]',
+  supabaseAnonKey: supabaseAnonKey ? '[SET]' : '[MISSING]'
+});
 
 if (!supabaseUrl || !supabaseAnonKey) {
   console.error('Missing Supabase environment variables. Please configure SUPABASE_URL_EXPENSE and SUPABASE_ANON_KEY_EXPENSE in your secrets.');
-  console.error('Current values:', { supabaseUrl: supabaseUrl ? '[SET]' : '[MISSING]', supabaseAnonKey: supabaseAnonKey ? '[SET]' : '[MISSING]' });
+  console.error('Current values:', { 
+    supabaseUrl: supabaseUrl ? '[SET]' : '[MISSING]', 
+    supabaseAnonKey: supabaseAnonKey ? '[SET]' : '[MISSING]' 
+  });
 }
 
 const webStorage = {

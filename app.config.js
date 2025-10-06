@@ -1,3 +1,4 @@
+
 import 'dotenv/config';
 
 export default {
@@ -38,8 +39,8 @@ export default {
       typedRoutes: true
     },
     extra: {
-      supabaseUrl: process.env.SUPABASE_URL_EXPENSE,
-      supabaseAnonKey: process.env.SUPABASE_ANON_KEY_EXPENSE,
+      supabaseUrl: process.env.SUPABASE_URL_EXPENSE || '',
+      supabaseAnonKey: process.env.SUPABASE_ANON_KEY_EXPENSE || '',
     }
   }
 };
