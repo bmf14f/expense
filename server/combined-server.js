@@ -346,7 +346,7 @@ app.get('/api/plaid/link', (req, res) => {
   res.send(html);
 });
 
-// Exchange public token for access token
+// Exchange public token for access token (works for both web and native)
 app.post('/api/plaid/exchange_public_token', async (req, res) => {
   try {
     const { publicToken, userId } = req.body;

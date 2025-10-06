@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { PlaidLink, LinkSuccess, LinkExit } from 'react-native-plaid-link-sdk';
 
 type PlaidLinkModalProps = {
   visible: boolean;
@@ -25,124 +26,80 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
   const { theme } = useTheme();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [linkToken, setLinkToken] = useState<string | null>(null);
 
   const serverUrl = process.env.EXPO_PUBLIC_SERVER_URL || 
     (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5000');
 
+  // Get link token when modal opens
   useEffect(() => {
-    if (visible && Platform.OS === 'web') {
-      // Listen for messages from popup window
-      const handleMessage = (event: MessageEvent) => {
-        if (event.origin !== serverUrl) return;
-        
-        try {
-          const data = event.data;
-          
-          if (data.type === 'SUCCESS') {
-            onSuccess(data.publicToken, data.metadata);
-            onClose();
-          } else if (data.type === 'ERROR') {
-            setError(data.error);
-            Alert.alert('Connection Error', data.error);
-          } else if (data.type === 'EXIT') {
-            onClose();
-          }
-        } catch (e) {
-          console.error('Error parsing popup message:', e);
-        }
-      };
-
-      window.addEventListener('message', handleMessage);
-      return () => window.removeEventListener('message', handleMessage);
+    if (visible && !linkToken) {
+      fetchLinkToken();
     }
-  }, [visible, onSuccess, onClose, serverUrl]);
+  }, [visible, userId, accountType]);
 
-  // Check for return from mobile Plaid navigation
-  useEffect(() => {
-    if (visible && Platform.OS === 'web' && typeof window !== 'undefined' && window.sessionStorage) {
-      try {
-        const plaidResult = sessionStorage.getItem('plaidSuccess');
-        if (plaidResult) {
-          try {
-            const result = JSON.parse(plaidResult);
-            sessionStorage.removeItem('plaidSuccess');
-            sessionStorage.removeItem('plaidReturnData');
-            
-            if (result.success) {
-              // Simulate the success callback with the account data
-              onSuccess('mobile_success', result.accounts);
-              onClose();
-            } else {
-              setError(result.error);
-              Alert.alert('Connection Error', result.error);
-            }
-          } catch (e) {
-            console.error('Error parsing Plaid result:', e);
-          }
-        }
-      } catch (e) {
-        console.error('SessionStorage not available:', e);
-      }
-    }
-  }, [visible, onSuccess, onClose]);
+  const fetchLinkToken = async () => {
+    setLoading(true);
+    setError(null);
 
-  const handleConnectAccount = async () => {
-    if (Platform.OS === 'web') {
-      setLoading(true);
-      setError(null);
+    try {
+      const response = await fetch(`${serverUrl}/api/plaid/link_token`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ 
+          userId,
+          accountType: accountType || null
+        }),
+      });
 
-      // For Safari iOS and other mobile browsers, navigate directly instead of popup
-      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-      const plaidLinkUrl = `${serverUrl}/api/plaid/link?userId=${userId}${accountType ? `&accountType=${accountType}` : ''}`;
-      
-      if (isMobile) {
-        // Store current page info for return navigation
-        try {
-          if (window.sessionStorage) {
-            sessionStorage.setItem('plaidReturnData', JSON.stringify({
-              returnUrl: window.location.href,
-              userId,
-              accountType
-            }));
-          }
-        } catch (e) {
-          console.warn('SessionStorage not available, proceeding without state storage');
-        }
-        
-        // Navigate directly to Plaid page
-        window.location.href = plaidLinkUrl;
+      const data = await response.json();
+
+      if (response.ok) {
+        setLinkToken(data.link_token);
       } else {
-        // Desktop browsers can still use popup
-        const popup = window.open(
-          plaidLinkUrl,
-          'plaid-link',
-          'width=600,height=700,scrollbars=yes,resizable=yes,status=yes,location=yes,menubar=no,toolbar=no'
-        );
-
-        if (!popup) {
-          setError('Popup was blocked. Please allow popups for this site and try again.');
-          setLoading(false);
-          return;
-        }
-
-        // Check if popup is closed
-        const checkClosed = setInterval(() => {
-          if (popup.closed) {
-            clearInterval(checkClosed);
-            setLoading(false);
-          }
-        }, 1000);
+        setError(data.error || 'Failed to create link token');
       }
-    } else {
-      // React Native doesn't support location.href navigation
-      setError('Bank account connection is only available on the web version. Please use a web browser to connect your accounts.');
-      Alert.alert(
-        'Web Only Feature', 
-        'Bank account connection is currently only available on the web version. Please open this app in a web browser to connect your accounts.',
-        [{ text: 'OK' }]
-      );
+    } catch (err) {
+      console.error('Error fetching link token:', err);
+      setError('Failed to initialize Plaid connection');
+    } finally {
+      setLoading(false);
     }
   };
+
+  const handleLinkSuccess = (success: LinkSuccess) => {
+    console.log('Plaid Link Success:', success);
+    onSuccess(success.publicToken, success.metadata);
+  };
+
+  const handleLinkExit = (exit: LinkExit) => {
+    console.log('Plaid Link Exit:', exit);
+    if (exit.error) {
+      setError(exit.error.errorMessage || 'Connection failed');
+      Alert.alert('Connection Error', exit.error.errorMessage || 'Connection failed');
+    }
+  };
+
+  const handleConnectAccount = () => {
+    if (!linkToken) {
+      setError('Link token not available. Please try again.');
+      return;
+    }
+
+    // The PlaidLink component will handle opening the native flow
+    setError(null);
+  };
+
+  // Reset state when modal closes
+  useEffect(() => {
+    if (!visible) {
+      setLinkToken(null);
+      setError(null);
+      setLoading(false);
+    }
+  }, [visible]);
 
   return (
     <Modal
@@ -170,43 +127,55 @@ export default function PlaidLinkModal({ visible, onClose, onSuccess, userId, ac
             Securely connect your bank account using Plaid to automatically sync your transactions.
           </Text>
 
-          {Platform.OS !== 'web' && (
-            <Text style={[styles.webOnlyText, { color: theme.secondary }]}>
-              Note: Account connection is currently only available on the web version.
-            </Text>
-          )}
+          <Text style={[styles.securityNote, { color: theme.secondary }]}>
+            🔒 Bank-level security • We never store your banking credentials
+          </Text>
 
           {error && (
             <View style={styles.errorContainer}>
               <FontAwesome name="exclamation-triangle" size={24} color="hsl(0, 70%, 50%)" />
-              <Text style={[styles.errorText, { color: theme.foreground }]}>
+              <Text style={[styles.errorText, { color: "hsl(0, 70%, 50%)" }]}>
                 {error}
               </Text>
             </View>
           )}
 
-          <TouchableOpacity 
-            style={[
-              styles.connectButton, 
-              { 
-                backgroundColor: loading ? theme.border : theme.primary,
-                opacity: loading ? 0.7 : 1 
-              }
-            ]}
-            onPress={handleConnectAccount}
-            disabled={loading}
-          >
-            {loading ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <>
+          {loading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color={theme.primary} />
+              <Text style={[styles.loadingText, { color: theme.foreground }]}>
+                Preparing secure connection...
+              </Text>
+            </View>
+          ) : linkToken ? (
+            <PlaidLink
+              tokenConfig={{
+                token: linkToken,
+              }}
+              onSuccess={handleLinkSuccess}
+              onExit={handleLinkExit}
+            >
+              <TouchableOpacity 
+                style={[styles.connectButton, { backgroundColor: theme.primary }]}
+                onPress={handleConnectAccount}
+              >
                 <FontAwesome name="bank" size={16} color="#fff" />
                 <Text style={styles.connectButtonText}>
-                  {Platform.OS === 'web' ? 'Open Plaid Connection' : 'Use Web Version'}
+                  Connect Bank Account
                 </Text>
-              </>
-            )}
-          </TouchableOpacity>
+              </TouchableOpacity>
+            </PlaidLink>
+          ) : (
+            <TouchableOpacity 
+              style={[styles.retryButton, { backgroundColor: theme.secondary }]}
+              onPress={fetchLinkToken}
+            >
+              <FontAwesome name="refresh" size={16} color="#fff" />
+              <Text style={styles.connectButtonText}>
+                Retry Connection
+              </Text>
+            </TouchableOpacity>
+          )}
 
           <TouchableOpacity 
             style={[styles.cancelButton, { borderColor: theme.border }]}
@@ -249,14 +218,23 @@ const styles = StyleSheet.create({
   description: {
     fontSize: 16,
     textAlign: 'center',
-    marginBottom: 16,
+    marginBottom: 12,
     lineHeight: 24,
   },
-  webOnlyText: {
+  securityNote: {
     fontSize: 14,
     textAlign: 'center',
-    marginBottom: 24,
+    marginBottom: 32,
     fontStyle: 'italic',
+  },
+  loadingContainer: {
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  loadingText: {
+    fontSize: 14,
+    marginTop: 12,
+    textAlign: 'center',
   },
   errorContainer: {
     flexDirection: 'row',
@@ -266,11 +244,11 @@ const styles = StyleSheet.create({
     padding: 16,
     backgroundColor: 'hsl(0, 70%, 95%)',
     borderRadius: 8,
+    maxWidth: '100%',
   },
   errorText: {
     flex: 1,
     fontSize: 14,
-    color: 'hsl(0, 70%, 50%)',
   },
   connectButton: {
     flexDirection: 'row',
@@ -278,10 +256,26 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 12,
     paddingHorizontal: 24,
-    paddingVertical: 14,
+    paddingVertical: 16,
     borderRadius: 8,
     marginBottom: 16,
-    minWidth: 200,
+    minWidth: 250,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  retryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    paddingHorizontal: 24,
+    paddingVertical: 16,
+    borderRadius: 8,
+    marginBottom: 16,
+    minWidth: 250,
   },
   connectButtonText: {
     color: '#fff',
@@ -293,7 +287,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 8,
     borderWidth: 1,
-    minWidth: 200,
+    minWidth: 250,
     alignItems: 'center',
   },
   cancelButtonText: {

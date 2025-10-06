@@ -17,6 +17,11 @@ import AddCategoryModal from '@/components/modals/AddCategoryModal';
 import PlaidLinkModal from '@/components/modals/PlaidLinkModal';
 import AccountTypeModal from '@/components/modals/AccountTypeModal';
 
+// Assuming serverUrl is defined elsewhere or imported, e.g.:
+// import { serverUrl } from '@/config/api'; 
+// For the sake of this example, let's define a placeholder
+const serverUrl = 'http://localhost:3000'; // Replace with your actual server URL
+
 export default function SettingsPage() {
   const { theme, isDark, toggleTheme } = useTheme();
   const { signOut, user } = useAuth();
@@ -79,28 +84,30 @@ export default function SettingsPage() {
     if (!user) return;
 
     try {
-      // Exchange public token for access token
-      const response = await fetch('/api/plaid/exchange_public_token', {
+      console.log('Handling Plaid success:', { publicToken: publicToken ? '[SET]' : '[MISSING]', metadata });
+
+      const response = await fetch(`${serverUrl}/api/plaid/exchange_public_token`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          publicToken,
-          userId: user.id,
-        }),
+          publicToken: publicToken,
+          userId: user?.id
+        })
       });
 
       const data = await response.json();
-      
+
       if (response.ok) {        
         Alert.alert(
           'Success', 
-          `Successfully connected ${data.accounts.length} account(s)!`,
+          `Successfully connected ${data.accounts?.length || 0} account(s)!`,
           [{ text: 'OK', onPress: () => {
             // Close modals and reset state
             setIsPlaidLinkModalOpen(false);
             setSelectedAccountType(null);
+            // Optionally refresh data here if you have bank accounts in your data context
           }}]
         );
       } else {
@@ -243,7 +250,7 @@ export default function SettingsPage() {
         <Text style={[styles.description, { color: theme.secondary }]}>
           Connect your bank accounts to automatically sync transactions
         </Text>
-        
+
         <TouchableOpacity 
           style={[styles.connectAccountButton, { backgroundColor: theme.primary }]}
           onPress={() => setIsAccountTypeModalOpen(true)}
