@@ -4,6 +4,12 @@ import 'dotenv/config';
 const SUPABASE_URL_EXPENSE = process.env.SUPABASE_URL_EXPENSE;
 const SUPABASE_ANON_KEY_EXPENSE = process.env.SUPABASE_ANON_KEY_EXPENSE;
 
+// Debug: Check if environment variables are loaded in config
+console.log('App config environment check:', {
+  SUPABASE_URL_EXPENSE: SUPABASE_URL_EXPENSE ? '[SET]' : '[MISSING]',
+  SUPABASE_ANON_KEY_EXPENSE: SUPABASE_ANON_KEY_EXPENSE ? '[SET]' : '[MISSING]'
+});
+
 // Get API base URL (backend server)
 const getApiBaseUrl = () => {
   if (process.env.REPLIT_DEV_DOMAIN) {
