@@ -7,7 +7,8 @@ import { useEffect } from 'react';
 import 'react-native-reanimated';
 
 import { ThemeProvider } from '@/contexts/ThemeContext';
-import { AuthProvider, useAuth } from '@/contexts/AuthContext';
+import { AuthProvider } from '@/contexts/AuthContext';
+import { DataProvider } from '@/contexts/DataContext';
 import { useColorScheme } from '@/components/useColorScheme';
 
 export {
@@ -39,7 +40,9 @@ export default function RootLayout() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <RootLayoutNav />
+        <DataProvider>
+          <RootLayoutNav />
+        </DataProvider>
       </AuthProvider>
     </ThemeProvider>
   );

@@ -12,17 +12,13 @@ import {
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { useData } from '@/contexts/DataContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import AddExpenseModal from '@/components/modals/AddExpenseModal';
 import BatchCategorizationModal from '@/components/modals/BatchCategorizationModal';
 import PlaidLinkModal from '@/components/modals/PlaidLinkModal';
 import SyncProgressModal from '@/components/modals/SyncProgressModal';
 import {
-  getCategories,
-  getExpenses,
-  createExpense,
-  updateExpense,
-  deleteExpense,
   Category,
   Expense,
 } from '@/lib/database';
@@ -30,10 +26,7 @@ import {
 export default function ExpensesPage() {
   const { theme } = useTheme();
   const { user } = useAuth();
-  
-  const [loading, setLoading] = useState(true);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const { categories, expenses, loading, removeExpense, addExpense } = useData();
   
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -42,32 +35,6 @@ export default function ExpensesPage() {
   const [isBatchCategorizationModalOpen, setIsBatchCategorizationModalOpen] = useState(false);
   const [isPlaidLinkModalOpen, setIsPlaidLinkModalOpen] = useState(false);
   const [isSyncProgressModalOpen, setIsSyncProgressModalOpen] = useState(false);
-
-  useEffect(() => {
-    if (user) {
-      loadData();
-    }
-  }, [user]);
-
-  const loadData = async () => {
-    if (!user) return;
-    
-    setLoading(true);
-    try {
-      const [categoriesData, expensesData] = await Promise.all([
-        getCategories(user.id),
-        getExpenses(user.id),
-      ]);
-
-      setCategories(categoriesData);
-      setExpenses(expensesData);
-    } catch (error) {
-      console.error('Error loading data:', error);
-      Alert.alert('Error', 'Failed to load data. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleDeleteExpense = async (expenseId: string) => {
     Alert.alert(
@@ -80,8 +47,7 @@ export default function ExpensesPage() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await deleteExpense(expenseId);
-              loadData(); // Reload data
+              await removeExpense(expenseId);
             } catch (error) {
               console.error('Error deleting expense:', error);
               Alert.alert('Error', 'Failed to delete expense. Please try again.');
@@ -265,7 +231,7 @@ export default function ExpensesPage() {
           
           try {
             const categoryId = categories.find(cat => cat.name === expenseData.category)?.id;
-            await createExpense({
+            await addExpense({
               user_id: user.id,
               category_id: categoryId || null,
               amount: expenseData.amount,
@@ -278,7 +244,6 @@ export default function ExpensesPage() {
             
             Alert.alert('Success', 'Expense added successfully!');
             setIsAddExpenseModalOpen(false);
-            loadData(); // Reload data
           } catch (error) {
             console.error('Error adding expense:', error);
             Alert.alert('Error', 'Failed to add expense. Please try again.');
@@ -292,7 +257,6 @@ export default function ExpensesPage() {
         onConfirm={() => {
           Alert.alert('Success', 'Categories updated successfully!');
           setIsBatchCategorizationModalOpen(false);
-          loadData();
         }}
         matchingTransactions={[]}
         category="Food"
@@ -304,7 +268,6 @@ export default function ExpensesPage() {
         onSuccess={() => {
           Alert.alert('Success', 'Bank account connected successfully!');
           setIsPlaidLinkModalOpen(false);
-          loadData();
         }}
       />
 

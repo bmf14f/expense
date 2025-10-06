@@ -12,17 +12,11 @@ import {
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { useData } from '@/contexts/DataContext';
 import { PieChart } from 'react-native-chart-kit';
 import AddExpenseModal from '@/components/modals/AddExpenseModal';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import {
-  getProfile,
-  getCategories,
-  getExpenses,
-  getPendingTransactions,
-  updatePendingTransaction,
-  deletePendingTransaction,
-  createExpense,
   calculateCategoryBreakdown,
   Profile,
   Category,
@@ -33,49 +27,23 @@ import {
 export default function Dashboard() {
   const { theme } = useTheme();
   const { user } = useAuth();
-  const [isAddExpenseModalOpen, setIsAddExpenseModalOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const { 
+    profile, 
+    categories, 
+    expenses, 
+    pendingTransactions, 
+    loading,
+    addExpense,
+    removePendingTransaction,
+    updatePendingTransactionData
+  } = useData();
   
-  // State for data
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [pendingTransactions, setPendingTransactions] = useState<PendingTransaction[]>([]);
+  const [isAddExpenseModalOpen, setIsAddExpenseModalOpen] = useState(false);
   
   // UI state
   const [selectedCategories, setSelectedCategories] = useState<{[key: string]: string}>({});
   const [showCategoryDropdown, setShowCategoryDropdown] = useState<{[key: string]: boolean}>({});
   const [showOptionsMenu, setShowOptionsMenu] = useState<{[key: string]: boolean}>({});
-
-  useEffect(() => {
-    if (user) {
-      loadData();
-    }
-  }, [user]);
-
-  const loadData = async () => {
-    if (!user) return;
-    
-    setLoading(true);
-    try {
-      const [profileData, categoriesData, expensesData, pendingData] = await Promise.all([
-        getProfile(user.id),
-        getCategories(user.id),
-        getExpenses(user.id),
-        getPendingTransactions(user.id),
-      ]);
-
-      setProfile(profileData);
-      setCategories(categoriesData);
-      setExpenses(expensesData);
-      setPendingTransactions(pendingData);
-    } catch (error) {
-      console.error('Error loading data:', error);
-      Alert.alert('Error', 'Failed to load data. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleApprovePendingTransaction = async (transaction: PendingTransaction, categoryId: string) => {
     if (!user) return;
@@ -83,7 +51,7 @@ export default function Dashboard() {
     try {
       // Create expense from pending transaction
       const categoryName = categories.find(cat => cat.id === categoryId)?.name || 'Other';
-      await createExpense({
+      await addExpense({
         user_id: user.id,
         category_id: categoryId,
         amount: transaction.amount,
@@ -95,10 +63,9 @@ export default function Dashboard() {
       });
 
       // Delete pending transaction
-      await deletePendingTransaction(transaction.id);
+      await removePendingTransaction(transaction.id);
       
       Alert.alert('Success', `Transaction approved with category: ${categoryName}`);
-      loadData(); // Reload data
     } catch (error) {
       console.error('Error approving transaction:', error);
       Alert.alert('Error', 'Failed to approve transaction. Please try again.');
@@ -113,8 +80,7 @@ export default function Dashboard() {
         style: 'destructive',
         onPress: async () => {
           try {
-            await deletePendingTransaction(transactionId);
-            loadData();
+            await removePendingTransaction(transactionId);
           } catch (error) {
             console.error('Error deleting transaction:', error);
             Alert.alert('Error', 'Failed to delete transaction. Please try again.');
@@ -126,9 +92,8 @@ export default function Dashboard() {
 
   const handleMarkAsIncome = async (transactionId: string) => {
     try {
-      await updatePendingTransaction(transactionId, { status: 'excluded' });
+      await updatePendingTransactionData(transactionId, { status: 'excluded' });
       Alert.alert('Success', 'Transaction marked as income');
-      loadData();
     } catch (error) {
       console.error('Error marking as income:', error);
       Alert.alert('Error', 'Failed to mark as income. Please try again.');
@@ -137,9 +102,8 @@ export default function Dashboard() {
 
   const handleExcludeFromBudget = async (transactionId: string) => {
     try {
-      await updatePendingTransaction(transactionId, { status: 'excluded' });
+      await updatePendingTransactionData(transactionId, { status: 'excluded' });
       Alert.alert('Success', 'Transaction excluded from budget');
-      loadData();
     } catch (error) {
       console.error('Error excluding from budget:', error);
       Alert.alert('Error', 'Failed to exclude from budget. Please try again.');
@@ -408,7 +372,7 @@ export default function Dashboard() {
           
           try {
             const categoryId = categories.find(cat => cat.name === expenseData.category)?.id;
-            await createExpense({
+            await addExpense({
               user_id: user.id,
               category_id: categoryId || null,
               amount: expenseData.amount,
@@ -421,7 +385,6 @@ export default function Dashboard() {
             
             Alert.alert('Success', 'Expense added successfully!');
             setIsAddExpenseModalOpen(false);
-            loadData(); // Reload data
           } catch (error) {
             console.error('Error adding expense:', error);
             Alert.alert('Error', 'Failed to add expense. Please try again.');

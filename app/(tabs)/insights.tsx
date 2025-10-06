@@ -11,15 +11,12 @@ import {
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { useData } from '@/contexts/DataContext';
 import { BarChart, PieChart } from 'react-native-chart-kit';
 import { chartColors } from '@/constants/Theme';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { generateSpendingInsights } from '@/utils/aiInsights';
 import {
-  getProfile,
-  getCategories,
-  getExpenses,
-  getBankAccounts,
   calculateCategoryBreakdown,
   generateMonthlyData,
   Profile,
@@ -31,52 +28,20 @@ import {
 export default function InsightsPage() {
   const { theme } = useTheme();
   const { user } = useAuth();
-  const [dateRange, setDateRange] = useState('This Month');
-  const [loading, setLoading] = useState(true);
+  const { profile, categories, expenses, bankAccounts, loading } = useData();
   
-  // Data state
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
+  const [dateRange, setDateRange] = useState('This Month');
   
   // AI insights state
   const [aiInsights, setAiInsights] = useState<Array<{id: string; text: string; icon: string; color: string}>>([]);
   const [isLoadingInsights, setIsLoadingInsights] = useState(false);
 
   useEffect(() => {
-    if (user) {
-      loadData();
+    // Load AI insights when data changes
+    if (profile && expenses.length > 0) {
+      loadInsights(expenses, profile.monthly_income);
     }
-  }, [user]);
-
-  const loadData = async () => {
-    if (!user) return;
-    
-    setLoading(true);
-    try {
-      const [profileData, categoriesData, expensesData, bankAccountsData] = await Promise.all([
-        getProfile(user.id),
-        getCategories(user.id),
-        getExpenses(user.id),
-        getBankAccounts(user.id),
-      ]);
-
-      setProfile(profileData);
-      setCategories(categoriesData);
-      setExpenses(expensesData);
-      setBankAccounts(bankAccountsData);
-
-      // Load AI insights
-      if (profileData && expensesData.length > 0) {
-        loadInsights(expensesData, profileData.monthly_income);
-      }
-    } catch (error) {
-      console.error('Error loading data:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [profile, expenses]);
 
   const loadInsights = async (expenseData: Expense[], monthlyIncome: number) => {
     setIsLoadingInsights(true);

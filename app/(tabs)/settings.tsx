@@ -13,17 +13,12 @@ import {
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { useData } from '@/contexts/DataContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import AddCategoryModal from '@/components/modals/AddCategoryModal';
 import PlaidLinkModal from '@/components/modals/PlaidLinkModal';
 import SyncProgressModal from '@/components/modals/SyncProgressModal';
 import {
-  getProfile,
-  updateProfile,
-  getCategories,
-  getBankAccounts,
-  createCategory,
-  createDefaultCategories,
   Profile,
   Category,
   BankAccount,
@@ -32,11 +27,14 @@ import {
 export default function SettingsPage() {
   const { theme, isDark, toggleTheme } = useTheme();
   const { signOut, user } = useAuth();
-  
-  const [loading, setLoading] = useState(true);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
+  const { 
+    profile, 
+    categories, 
+    bankAccounts, 
+    loading, 
+    updateUserProfile, 
+    addCategory
+  } = useData();
   
   const [monthlyIncome, setMonthlyIncome] = useState('');
   const [isAddCategoryModalOpen, setIsAddCategoryModalOpen] = useState(false);
@@ -44,43 +42,10 @@ export default function SettingsPage() {
   const [isSyncProgressModalOpen, setIsSyncProgressModalOpen] = useState(false);
 
   useEffect(() => {
-    if (user) {
-      loadData();
+    if (profile) {
+      setMonthlyIncome(profile.monthly_income.toString());
     }
-  }, [user]);
-
-  const loadData = async () => {
-    if (!user) return;
-    
-    setLoading(true);
-    try {
-      const [profileData, categoriesData, bankAccountsData] = await Promise.all([
-        getProfile(user.id),
-        getCategories(user.id),
-        getBankAccounts(user.id),
-      ]);
-
-      setProfile(profileData);
-      setCategories(categoriesData);
-      setBankAccounts(bankAccountsData);
-      
-      if (profileData) {
-        setMonthlyIncome(profileData.monthly_income.toString());
-      }
-
-      // Create default categories if none exist
-      if (categoriesData.length === 0) {
-        await createDefaultCategories(user.id);
-        const newCategories = await getCategories(user.id);
-        setCategories(newCategories);
-      }
-    } catch (error) {
-      console.error('Error loading data:', error);
-      Alert.alert('Error', 'Failed to load data. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [profile]);
 
   const handleUpdateIncome = async () => {
     if (!user || !profile) return;
@@ -92,8 +57,7 @@ export default function SettingsPage() {
     }
 
     try {
-      await updateProfile(user.id, { monthly_income: income });
-      setProfile({ ...profile, monthly_income: income });
+      await updateUserProfile({ monthly_income: income });
       Alert.alert('Success', 'Monthly income updated successfully!');
     } catch (error) {
       console.error('Error updating income:', error);
@@ -321,7 +285,7 @@ export default function SettingsPage() {
           if (!user) return;
           
           try {
-            await createCategory({
+            await addCategory({
               user_id: user.id,
               name: categoryData.name,
               color: categoryData.color,
@@ -329,7 +293,6 @@ export default function SettingsPage() {
             });
             Alert.alert('Success', 'Category created successfully!');
             setIsAddCategoryModalOpen(false);
-            loadData(); // Reload categories
           } catch (error) {
             console.error('Error creating category:', error);
             Alert.alert('Error', 'Failed to create category. Please try again.');
@@ -343,7 +306,6 @@ export default function SettingsPage() {
         onSuccess={() => {
           Alert.alert('Success', 'Bank account connected successfully!');
           setIsPlaidLinkModalOpen(false);
-          loadData(); // Reload bank accounts
         }}
       />
 
