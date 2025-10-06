@@ -6,17 +6,25 @@ import { Platform } from 'react-native';
 // Get environment variables from Constants.extra (which comes from app.config.js)
 const extra = Constants.expoConfig?.extra ?? Constants.easConfig?.extra ?? Constants.manifest2?.extra ?? Constants.manifest?.extra;
 
-// Use environment variables from app config (which gets them from Replit Secrets)
-const supabaseUrl = extra?.supabaseUrl || '';
-const supabaseAnonKey = extra?.supabaseAnonKey || '';
+// Try multiple ways to access the environment variables
+const supabaseUrl = extra?.supabaseUrl || 
+                   Constants.expoConfig?.extra?.supabaseUrl || 
+                   Constants.manifest?.extra?.supabaseUrl || 
+                   '';
+const supabaseAnonKey = extra?.supabaseAnonKey || 
+                       Constants.expoConfig?.extra?.supabaseAnonKey || 
+                       Constants.manifest?.extra?.supabaseAnonKey || 
+                       '';
 
 // Debug logging
-console.log('Supabase config:', {
+console.log('Supabase config debug:', {
   platform: Platform.OS,
-  supabaseUrl: supabaseUrl ? '[SET]' : '[MISSING]',
-  supabaseAnonKey: supabaseAnonKey ? '[SET]' : '[MISSING]',
-  extra: extra ? 'Available' : 'Missing',
-  extraKeys: extra ? Object.keys(extra) : 'None'
+  extra: extra,
+  extraKeys: extra ? Object.keys(extra) : 'None',
+  rawSupabaseUrl: extra?.supabaseUrl,
+  rawSupabaseKey: extra?.supabaseAnonKey,
+  finalUrl: supabaseUrl ? '[SET]' : '[MISSING]',
+  finalKey: supabaseAnonKey ? '[SET]' : '[MISSING]'
 });
 
 if (!supabaseUrl || !supabaseAnonKey) {
