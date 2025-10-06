@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   TextInput,
   ScrollView,
+  Alert,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -32,8 +33,27 @@ export default function AddExpenseModal({ visible, onClose, onSave, expense }: A
   useEffect(() => {
     if (visible && user) {
       loadCategories();
+      
+      // Populate fields if editing an existing expense
+      if (expense) {
+        setAmount(expense.amount?.toString() || '');
+        setDescription(expense.description || '');
+        setDate(new Date(expense.date));
+        
+        // Find category name from categories
+        const categoryName = categories.find(cat => cat.id === expense.category_id)?.name;
+        if (categoryName) {
+          setCategory(categoryName);
+        }
+      } else {
+        // Reset form for new expense
+        setAmount('');
+        setDescription('');
+        setDate(new Date());
+        setCategory('');
+      }
     }
-  }, [visible, user]);
+  }, [visible, user, expense, categories]);
 
   const loadCategories = async () => {
     if (!user) return;
@@ -49,16 +69,26 @@ export default function AddExpenseModal({ visible, onClose, onSave, expense }: A
   };
 
   const handleSave = () => {
+    if (!amount || !description || !category) {
+      Alert.alert('Error', 'Please fill in all required fields.');
+      return;
+    }
+
+    const parsedAmount = parseFloat(amount);
+    if (isNaN(parsedAmount) || parsedAmount <= 0) {
+      Alert.alert('Error', 'Please enter a valid amount.');
+      return;
+    }
+
     onSave({
       id: expense?.id || Date.now().toString(),
-      amount: parseFloat(amount),
+      amount: parsedAmount,
       description,
       category,
       date,
-      isFromPlaid: false,
-      excludeFromBudget: false,
+      isFromPlaid: expense?.isFromPlaid || false,
+      excludeFromBudget: expense?.exclude_from_budget || false,
     });
-    onClose();
   };
 
   return (

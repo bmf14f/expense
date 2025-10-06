@@ -29,6 +29,7 @@ export default function ExpensesPage() {
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedPeriod, setSelectedPeriod] = useState('This Month');
   const [isAddExpenseModalOpen, setIsAddExpenseModalOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
 
   const handleDeleteExpense = async (expenseId: string) => {
     Alert.alert(
@@ -50,6 +51,11 @@ export default function ExpensesPage() {
         }
       ]
     );
+  };
+
+  const handleEditExpense = (expense: Expense) => {
+    setEditingExpense(expense);
+    setIsAddExpenseModalOpen(true);
   };
 
   if (loading) {
@@ -96,27 +102,36 @@ export default function ExpensesPage() {
         </View>
       </View>
 
-      <View style={[styles.filters, { backgroundColor: theme.card, borderColor: theme.border }]}>
-        <View style={styles.filterRow}>
-          <TouchableOpacity style={[styles.dropdown, { borderColor: theme.border, backgroundColor: theme.background }]}>
-            <Text style={[styles.dropdownText, { color: theme.foreground }]}>
-              {selectedCategory === 'all' ? 'All Categories' : selectedCategory}
-            </Text>
-            <FontAwesome name="chevron-down" size={12} color={theme.secondary} />
-          </TouchableOpacity>
-          
-          <TouchableOpacity style={[styles.dropdown, { borderColor: theme.border, backgroundColor: theme.background }]}>
-            <Text style={[styles.dropdownText, { color: theme.foreground }]}>{selectedPeriod}</Text>
-            <FontAwesome name="chevron-down" size={12} color={theme.secondary} />
-          </TouchableOpacity>
-          
-          <TextInput
-            style={[styles.searchInput, { borderColor: theme.border, color: theme.foreground, backgroundColor: theme.background }]}
-            placeholder="Search expenses..."
-            placeholderTextColor={theme.secondary}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
+      <View style={[styles.filtersContainer, { backgroundColor: theme.background }]}>
+        <View style={[styles.filters, { backgroundColor: theme.card, borderColor: theme.border }]}>
+          <View style={styles.filterRow}>
+            <View style={styles.dropdownsContainer}>
+              <TouchableOpacity style={[styles.dropdown, { borderColor: theme.border, backgroundColor: theme.background }]}>
+                <FontAwesome name="tags" size={14} color={theme.primary} />
+                <Text style={[styles.dropdownText, { color: theme.foreground }]}>
+                  {selectedCategory === 'all' ? 'All Categories' : selectedCategory}
+                </Text>
+                <FontAwesome name="chevron-down" size={12} color={theme.secondary} />
+              </TouchableOpacity>
+              
+              <TouchableOpacity style={[styles.dropdown, { borderColor: theme.border, backgroundColor: theme.background }]}>
+                <FontAwesome name="calendar" size={14} color={theme.primary} />
+                <Text style={[styles.dropdownText, { color: theme.foreground }]}>{selectedPeriod}</Text>
+                <FontAwesome name="chevron-down" size={12} color={theme.secondary} />
+              </TouchableOpacity>
+            </View>
+            
+            <View style={styles.searchContainer}>
+              <FontAwesome name="search" size={14} color={theme.secondary} style={styles.searchIcon} />
+              <TextInput
+                style={[styles.searchInput, { borderColor: theme.border, color: theme.foreground, backgroundColor: theme.background }]}
+                placeholder="Search expenses..."
+                placeholderTextColor={theme.secondary}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+              />
+            </View>
+          </View>
         </View>
       </View>
 
@@ -164,7 +179,7 @@ export default function ExpensesPage() {
                         -${expense.amount.toFixed(2)}
                       </Text>
                       <View style={styles.expenseActions}>
-                        <TouchableOpacity style={styles.iconButton}>
+                        <TouchableOpacity style={styles.iconButton} onPress={() => handleEditExpense(expense)}>
                           <FontAwesome name="edit" size={16} color={theme.primary} />
                         </TouchableOpacity>
                         <TouchableOpacity style={styles.iconButton} onPress={() => handleDeleteExpense(expense.id)}>
@@ -187,26 +202,45 @@ export default function ExpensesPage() {
 
       <AddExpenseModal
         visible={isAddExpenseModalOpen}
-        onClose={() => setIsAddExpenseModalOpen(false)}
+        onClose={() => {
+          setIsAddExpenseModalOpen(false);
+          setEditingExpense(null);
+        }}
+        expense={editingExpense}
         onSave={async (expenseData) => {
           if (!user) return;
           
           try {
             const categoryId = categories.find(cat => cat.name === expenseData.category)?.id;
-            await addExpense({
-              user_id: user.id,
-              category_id: categoryId || null,
-              amount: expenseData.amount,
-              description: expenseData.description,
-              date: expenseData.date.toISOString(),
-              exclude_from_budget: expenseData.excludeFromBudget || false,
-            });
             
-            Alert.alert('Success', 'Expense added successfully!');
+            if (editingExpense) {
+              // Edit existing expense
+              await editExpense(editingExpense.id, {
+                category_id: categoryId || null,
+                amount: expenseData.amount,
+                description: expenseData.description,
+                date: expenseData.date.toISOString(),
+                exclude_from_budget: expenseData.excludeFromBudget || false,
+              });
+              Alert.alert('Success', 'Expense updated successfully!');
+            } else {
+              // Add new expense
+              await addExpense({
+                user_id: user.id,
+                category_id: categoryId || null,
+                amount: expenseData.amount,
+                description: expenseData.description,
+                date: expenseData.date.toISOString(),
+                exclude_from_budget: expenseData.excludeFromBudget || false,
+              });
+              Alert.alert('Success', 'Expense added successfully!');
+            }
+            
             setIsAddExpenseModalOpen(false);
+            setEditingExpense(null);
           } catch (error) {
-            console.error('Error adding expense:', error);
-            Alert.alert('Error', 'Failed to add expense. Please try again.');
+            console.error('Error saving expense:', error);
+            Alert.alert('Error', 'Failed to save expense. Please try again.');
           }
         }}
       />
@@ -256,38 +290,62 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
-  filters: {
-    padding: 20,
+  filtersContainer: {
     borderTopWidth: 1,
     borderBottomWidth: 1,
-    marginBottom: 0,
+    borderColor: 'transparent',
+  },
+  filters: {
+    padding: 16,
+    borderRadius: 12,
+    margin: 16,
+    borderWidth: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
   filterRow: {
+    flexDirection: 'column',
+    gap: 16,
+  },
+  dropdownsContainer: {
     flexDirection: 'row',
     gap: 12,
-    alignItems: 'center',
   },
   dropdown: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
     borderWidth: 1,
     borderRadius: 8,
-    minWidth: 140,
     gap: 8,
   },
   dropdownText: {
+    flex: 1,
     fontSize: 14,
     fontWeight: '500',
+  },
+  searchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    position: 'relative',
+  },
+  searchIcon: {
+    position: 'absolute',
+    left: 12,
+    zIndex: 1,
   },
   searchInput: {
     flex: 1,
     borderWidth: 1,
     borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    paddingLeft: 36,
     fontSize: 14,
   },
   expensesList: {
