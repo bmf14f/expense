@@ -18,11 +18,20 @@ console.log('Supabase config:', {
 });
 
 if (!supabaseUrl || !supabaseAnonKey) {
-  console.error('Missing Supabase environment variables. Please configure SUPABASE_URL_EXPENSE and SUPABASE_ANON_KEY_EXPENSE in your secrets.');
-  console.error('Current values:', { 
-    supabaseUrl: supabaseUrl ? '[SET]' : '[MISSING]', 
-    supabaseAnonKey: supabaseAnonKey ? '[SET]' : '[MISSING]' 
+  console.error('❌ CRITICAL: Supabase not configured properly!');
+  console.error('Please add these to your Replit Secrets:');
+  console.error('- SUPABASE_URL_EXPENSE');
+  console.error('- SUPABASE_ANON_KEY_EXPENSE');
+
+  // Show user-friendly message
+  console.log('Missing Supabase environment variables. Please configure SUPABASE_URL_EXPENSE and SUPABASE_ANON_KEY_EXPENSE in your secrets.');
+  console.log('Current values:', {
+    supabaseUrl: supabaseUrl ? '[SET]' : '[MISSING]',
+    supabaseAnonKey: supabaseAnonKey ? '[SET]' : '[MISSING]'
   });
+
+  // Throw error to prevent app from running with invalid config
+  throw new Error('Supabase environment variables not configured. Please check your Replit Secrets.');
 }
 
 const webStorage = {
@@ -43,8 +52,8 @@ const webStorage = {
 };
 
 export const supabase = createClient(
-  supabaseUrl || 'https://missing-url.supabase.co', 
-  supabaseAnonKey || 'missing-key', 
+  supabaseUrl || 'https://missing-url.supabase.co',
+  supabaseAnonKey || 'missing-key',
   {
     auth: {
       storage: Platform.OS === 'web' ? webStorage : AsyncStorage,
