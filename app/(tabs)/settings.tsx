@@ -14,6 +14,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useData } from '@/contexts/DataContext';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import AddCategoryModal from '@/components/modals/AddCategoryModal';
+import PlaidLinkModal from '@/components/modals/PlaidLinkModal';
 
 export default function SettingsPage() {
   const { theme, isDark, toggleTheme } = useTheme();
@@ -28,6 +29,7 @@ export default function SettingsPage() {
 
   const [monthlyIncome, setMonthlyIncome] = useState('');
   const [isAddCategoryModalOpen, setIsAddCategoryModalOpen] = useState(false);
+  const [isPlaidLinkModalOpen, setIsPlaidLinkModalOpen] = useState(false);
 
   useEffect(() => {
     if (profile) {
@@ -68,6 +70,41 @@ export default function SettingsPage() {
         }
       ]
     );
+  };
+
+  const handlePlaidSuccess = async (publicToken: string, metadata: any) => {
+    if (!user) return;
+
+    try {
+      // Exchange public token for access token
+      const response = await fetch('/api/plaid/exchange_public_token', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          publicToken,
+          userId: user.id,
+        }),
+      });
+
+      const data = await response.json();
+      
+      if (response.ok) {
+        // Save account info to database
+        for (const account of data.accounts) {
+          // You would typically save this to your database here
+          console.log('Connected account:', account);
+        }
+        
+        Alert.alert('Success', 'Bank account connected successfully!');
+      } else {
+        Alert.alert('Error', data.error || 'Failed to connect account');
+      }
+    } catch (error) {
+      console.error('Error connecting account:', error);
+      Alert.alert('Error', 'Failed to connect account. Please try again.');
+    }
   };
 
   const getInitials = (fullName: string) => {
@@ -197,6 +234,21 @@ export default function SettingsPage() {
       </View>
 
       <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
+        <Text style={[styles.cardTitle, { color: theme.foreground }]}>Connected Accounts</Text>
+        <Text style={[styles.description, { color: theme.secondary }]}>
+          Connect your bank accounts to automatically sync transactions
+        </Text>
+        
+        <TouchableOpacity 
+          style={[styles.connectAccountButton, { backgroundColor: theme.primary }]}
+          onPress={() => setIsPlaidLinkModalOpen(true)}
+        >
+          <FontAwesome name="bank" size={16} color="#fff" />
+          <Text style={styles.connectAccountText}>Connect Account</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
         <Text style={[styles.cardTitle, { color: theme.foreground }]}>Notifications</Text>
         <View style={[styles.notificationRow, { borderBottomColor: theme.border }]}>
           <Text style={[styles.notificationLabel, { color: theme.foreground }]}>
@@ -232,6 +284,13 @@ export default function SettingsPage() {
             Alert.alert('Error', 'Failed to create category. Please try again.');
           }
         }}
+      />
+
+      <PlaidLinkModal
+        visible={isPlaidLinkModalOpen}
+        onClose={() => setIsPlaidLinkModalOpen(false)}
+        onSuccess={handlePlaidSuccess}
+        userId={user?.id || ''}
       />
     </ScrollView>
   );
@@ -395,6 +454,19 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   notificationLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  connectAccountButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 12,
+    borderRadius: 8,
+    gap: 8,
+  },
+  connectAccountText: {
+    color: '#fff',
     fontSize: 14,
     fontWeight: '600',
   },
