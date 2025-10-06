@@ -289,11 +289,13 @@ export default function ExpensesPage() {
       <BatchCategorizationModal
         visible={isBatchCategorizationModalOpen}
         onClose={() => setIsBatchCategorizationModalOpen(false)}
-        onApply={() => {
+        onConfirm={() => {
           Alert.alert('Success', 'Categories updated successfully!');
           setIsBatchCategorizationModalOpen(false);
           loadData();
         }}
+        matchingTransactions={[]}
+        category="Food"
       />
 
       <PlaidLinkModal
